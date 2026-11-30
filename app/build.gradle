@@ -15,17 +15,22 @@ android {
     }
 
     signingConfigs {
-        debug {
-            storeFile file('debug.keystore')
-            storePassword 'android'
-            keyAlias 'Hamid reza rahimi'
-            keyPassword 'android'
+        release {
+            // All values come from GitHub Actions secrets (see .github/workflows/android.yml).
+            storeFile file(System.getenv('KEYSTORE_PATH') ?: 'missing.keystore')
+            storePassword System.getenv('BNA_KS_PASS') ?: ''
+            keyAlias System.getenv('BNA_KEY_ALIAS') ?: ''
+            keyPassword System.getenv('BNA_KEY_PASS') ?: ''
         }
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.release
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.release
         }
     }
 
