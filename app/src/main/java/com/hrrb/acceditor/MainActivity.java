@@ -39,8 +39,9 @@ public class MainActivity extends Activity {
     private TextView titleView;
     private TextView cursorLabel;
     private CursorEditText editor;
-    private Button btnSettings;
-    private Button btnOpen;
+    private Button btnMenu;
+    private Button btnReadMode;
+    private View navRow;
     private Button btnSave;
     private Button btnCut;
     private Button btnCopy;
@@ -75,8 +76,9 @@ public class MainActivity extends Activity {
         titleView = findViewById(R.id.titleView);
         cursorLabel = findViewById(R.id.cursorLabel);
         editor = findViewById(R.id.editor);
-        btnSettings = findViewById(R.id.btnSettings);
-        btnOpen = findViewById(R.id.btnOpen);
+        btnMenu = findViewById(R.id.btnMenu);
+        btnReadMode = findViewById(R.id.btnReadMode);
+        navRow = findViewById(R.id.navRow);
         btnSave = findViewById(R.id.btnSave);
         btnCut = findViewById(R.id.btnCut);
         btnCopy = findViewById(R.id.btnCopy);
@@ -98,9 +100,9 @@ public class MainActivity extends Activity {
 
         editor.setSelectionListener((start, end) -> updateLabel());
 
-        btnSettings.setOnClickListener(v -> startActivity(new Intent(this, SettingsActivity.class)));
+        btnMenu.setOnClickListener(v -> showMenu());
+        btnReadMode.setOnClickListener(v -> toggleReadMode());
 
-        btnOpen.setOnClickListener(v -> pickFile());
         btnSave.setOnClickListener(v -> askSaveName());
 
         btnCut.setOnClickListener(v -> doCut());
@@ -335,6 +337,26 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- language
 
+    private void showMenu() {
+        String[] items = {S.t(this, "انتخاب فایل", "Choose file"),
+                S.t(this, "تنظیمات", "Settings")};
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(S.t(this, "منو", "Menu"))
+                .setItems(items, (d, w) -> {
+                    if (w == 0) pickFile();
+                    else startActivity(new Intent(this, SettingsActivity.class));
+                })
+                .show();
+    }
+
+    private void toggleReadMode() {
+        boolean show = navRow.getVisibility() != View.VISIBLE;
+        navRow.setVisibility(show ? View.VISIBLE : View.GONE);
+        cursorLabel.setVisibility(show ? View.VISIBLE : View.GONE);
+        announce(show ? S.t(this, "حالت خواندن روشن شد", "Read mode on")
+                : S.t(this, "حالت خواندن خاموش شد", "Read mode off"));
+    }
+
     private void applyLanguage() {
         boolean fa = S.fa(this);
         root.setLayoutDirection(fa ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
@@ -342,10 +364,10 @@ public class MainActivity extends Activity {
         String name = S.t(this, "ویرایشگر متن دسترس پذیر", "Accessible Text Editor");
         setTitle(name);
         titleView.setText(name);
-        btnSettings.setText(S.t(this, "تنظیمات", "Settings"));
+        btnMenu.setText(S.t(this, "منو", "Menu"));
+        btnReadMode.setText(S.t(this, "حالت خواندن", "Read mode"));
         editor.setHint(S.t(this, "متن را اینجا بنویسید", "Type your text here"));
 
-        btnOpen.setText(S.t(this, "انتخاب فایل", "Choose file"));
         btnSave.setText(S.t(this, "ذخیره", "Save"));
         btnCut.setText(S.t(this, "برش", "Cut"));
         btnCopy.setText(S.t(this, "کپی", "Copy"));
@@ -436,7 +458,7 @@ public class MainActivity extends Activity {
         if (pendingAnnounce != null) {
             handler.removeCallbacks(pendingAnnounce);
         }
-        pendingAnnounce = () -> cursorLabel.announceForAccessibility(text);
+        pendingAnnounce = () -> editor.announceForAccessibility(text);
         handler.postDelayed(pendingAnnounce, 150);
     }
 
