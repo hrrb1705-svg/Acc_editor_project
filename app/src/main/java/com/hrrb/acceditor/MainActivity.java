@@ -101,7 +101,7 @@ public class MainActivity extends Activity {
         editor.setSelectionListener((start, end) -> updateLabel());
 
         btnMenu.setOnClickListener(v -> showMenu());
-        btnReadMode.setOnClickListener(v -> toggleReadMode());
+        btnReadMode.setOnClickListener(v -> showReadMode());
 
         btnSave.setOnClickListener(v -> askSaveName());
 
@@ -140,6 +140,7 @@ public class MainActivity extends Activity {
         updateButtons();
         updateLabel();
 
+        initTts();
         handleViewIntent(getIntent());
     }
 
@@ -339,22 +340,218 @@ public class MainActivity extends Activity {
 
     private void showMenu() {
         String[] items = {S.t(this, "انتخاب فایل", "Choose file"),
-                S.t(this, "تنظیمات", "Settings")};
-        new android.app.AlertDialog.Builder(this)
+                S.t(this, "زبان", "Language"),
+                S.t(this, "گفتار", "Speech"),
+                S.t(this, "راهنما", "Help")};
+        new AlertDialog.Builder(this)
                 .setTitle(S.t(this, "منو", "Menu"))
                 .setItems(items, (d, w) -> {
                     if (w == 0) pickFile();
-                    else startActivity(new Intent(this, SettingsActivity.class));
+                    else if (w == 1) showLanguage();
+                    else if (w == 2) showSpeechMode();
+                    else showHelp();
                 })
+                .setNegativeButton(S.t(this, "بستن", "Close"), null)
                 .show();
     }
 
-    private void toggleReadMode() {
-        boolean show = navRow.getVisibility() != View.VISIBLE;
-        navRow.setVisibility(show ? View.VISIBLE : View.GONE);
-        cursorLabel.setVisibility(show ? View.VISIBLE : View.GONE);
-        announce(show ? S.t(this, "حالت خواندن روشن شد", "Read mode on")
-                : S.t(this, "حالت خواندن خاموش شد", "Read mode off"));
+    private void showLanguage() {
+        String[] names = {"فارسی", "English"};
+        new AlertDialog.Builder(this)
+                .setTitle(S.t(this, "زبان", "Language"))
+                .setSingleChoiceItems(names, S.fa(this) ? 0 : 1, (d, w) -> {
+                    S.prefs(this).edit().putString(S.KEY_LANG, w == 1 ? "en" : "fa").apply();
+                    d.dismiss();
+                    applyLanguage();
+                    updateLabel();
+                })
+                .setNegativeButton(S.t(this, "بستن", "Close"), null)
+                .show();
+    }
+
+    private void showSpeechMode() {
+        String[] names = {S.t(this, "ترکیبی (گفتار اندروید در ویرایش)", "Combined (Android speech in the editor)"),
+                S.t(this, "فقط تاک بک", "TalkBack only")};
+        new AlertDialog.Builder(this)
+                .setTitle(S.t(this, "گفتار", "Speech"))
+                .setSingleChoiceItems(names, combo() ? 0 : 1, (d, w) -> {
+                    S.prefs(this).edit().putString("speech", w == 0 ? "combo" : "talkback").apply();
+                    d.dismiss();
+                    announce(w == 0 ? S.t(this, "حالت ترکیبی", "Combined mode")
+                            : S.t(this, "فقط تاک بک", "TalkBack only"));
+                })
+                .setNegativeButton(S.t(this, "بستن", "Close"), null)
+                .show();
+    }
+
+    private String loadHelp() {
+        String file = S.fa(this) ? "help_fa.txt" : "help_en.txt";
+        try (java.io.BufferedReader r = new java.io.BufferedReader(
+                new java.io.InputStreamReader(getAssets().open(file), "UTF-8"))) {
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = r.readLine()) != null) {
+                sb.append(line).append('\n');
+            }
+            return sb.toString();
+        } catch (java.io.IOException e) {
+            return S.t(this, "خواندن راهنما ممکن نشد.", "The help text could not be loaded.");
+        }
+    }
+
+    private void showHelp() {
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle(S.t(this, "راهنما", "Help"))
+                .setMessage(loadHelp())
+                .setPositiveButton(S.t(this, "بستن", "Close"), null)
+                .create();
+        dialog.show();
+        dialog.getWindow().getDecorView().setLayoutDirection(
+                S.fa(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+    }
+
+    // ---------------------------------------------------------------- TTS
+
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
+
+    private boolean combo() {
+        return "combo".equals(S.prefs(this).getString("speech", "combo"));
+    }
+
+    private void initTts() {
+        tts = new android.speech.tts.TextToSpeech(this, status ->
+                ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS);
+    }
+
+    private boolean speakTts(String text) {
+        if (tts == null || !ttsReady) return false;
+        boolean arabic = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c >= 0x0600 && c <= 0x06FF) { arabic = true; break; }
+        }
+        Locale loc = arabic ? new Locale("fa") : (S.fa(this) ? new Locale("fa") : Locale.ENGLISH);
+        int r = tts.setLanguage(loc);
+        if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA
+                || r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED) {
+            return false;
+        }
+        return tts.speak(text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "acc") 
+                == android.speech.tts.TextToSpeech.SUCCESS;
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) {
+            tts.stop();
+            tts.shutdown();
+        }
+        super.onDestroy();
+    }
+
+    // ---------------------------------------------------------------- read mode
+
+    private String cursorInfo() {
+        int p = cursor();
+        String ch = p >= editor.length() ? S.t(this, "انتهای متن", "end of text") : charText(p);
+        return S.t(this, "مکان نما: ", "Cursor position: ") + p
+                + S.t(this, "، حرف: ", ", character: ") + ch;
+    }
+
+    private String selectedTextOrNone() {
+        int s = selStart();
+        int e = selEnd();
+        if (s == e) return S.t(this, "متنی انتخاب نشده است", "Nothing is selected");
+        return editor.getText().subSequence(s, e).toString();
+    }
+
+    private String lineText() {
+        CharSequence t = editor.getText();
+        int p = Math.min(cursor(), t.length());
+        int st = p;
+        while (st > 0 && t.charAt(st - 1) != '\n') st--;
+        int en = p;
+        while (en < t.length() && t.charAt(en) != '\n') en++;
+        Layout lo = editor.getLayout();
+        if (lo != null && t.length() > 0) {
+            int ln = lo.getLineForOffset(Math.min(p, t.length()));
+            st = Math.max(st, lo.getLineStart(ln));
+            en = Math.min(en, Math.max(st, lo.getLineEnd(ln)));
+        }
+        String r = t.subSequence(st, en).toString().trim();
+        return r.isEmpty() ? S.t(this, "خط خالی", "Empty line") : r;
+    }
+
+    private String paragraphText() {
+        CharSequence t = editor.getText();
+        int p = Math.min(cursor(), t.length());
+        int st = p;
+        while (st > 0 && t.charAt(st - 1) != '\n') st--;
+        int en = p;
+        while (en < t.length() && t.charAt(en) != '\n') en++;
+        String r = t.subSequence(st, en).toString().trim();
+        return r.isEmpty() ? S.t(this, "پاراگراف خالی", "Empty paragraph") : r;
+    }
+
+    private String toEndText() {
+        int p = Math.min(cursor(), editor.length());
+        String r = editor.getText().subSequence(p, editor.length()).toString().trim();
+        return r.isEmpty() ? endText() : r;
+    }
+
+    private void readAloud(String text) {
+        if (combo() && speakTts(text)) return;
+        announce(text);
+    }
+
+    private void showReadMode() {
+        final String[] names = {
+            S.t(this, "مکان نما و حرف فعلی", "Cursor and current character"),
+            S.t(this, "متن انتخاب شده", "Selected text"),
+            S.t(this, "خواندن حرف قبلی", "Read previous character"),
+            S.t(this, "خواندن حرف بعدی", "Read next character"),
+            S.t(this, "خواندن کلمه قبلی", "Read previous word"),
+            S.t(this, "خواندن کلمه بعدی", "Read next word"),
+            S.t(this, "خواندن خط فعلی", "Read current line"),
+            S.t(this, "خواندن پاراگراف", "Read paragraph"),
+            S.t(this, "خواندن تا انتهای متن", "Read to end of text")};
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setLayoutDirection(S.fa(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        for (int i = 0; i < names.length; i++) {
+            final int k = i;
+            Button b = new Button(this);
+            b.setText(names[i]);
+            b.setAllCaps(false);
+            b.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+            b.setOnClickListener(v -> {
+                int p = Math.min(cursor(), editor.length());
+                String r;
+                switch (k) {
+                    case 0: r = cursorInfo(); break;
+                    case 1: r = selectedTextOrNone(); break;
+                    case 2: r = p <= 0 ? startText() : charText(prevCharPos(p)); break;
+                    case 3: r = p >= editor.length() ? endText() : charText(p); break;
+                    case 4: r = p <= 0 ? startText() : wordText(prevWordPos(p)); break;
+                    case 5: r = wordText(p >= editor.length() ? p : p); break;
+                    case 6: r = lineText(); break;
+                    case 7: r = paragraphText(); break;
+                    default: r = toEndText(); break;
+                }
+                readAloud(r);
+            });
+            box.addView(b);
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(box);
+        new AlertDialog.Builder(this)
+                .setTitle(S.t(this, "حالت خواندن", "Read mode"))
+                .setView(sv)
+                .setPositiveButton(S.t(this, "بستن", "Close"), (d, w) -> {
+                    if (tts != null) tts.stop();
+                })
+                .show();
     }
 
     private void applyLanguage() {
@@ -458,7 +655,10 @@ public class MainActivity extends Activity {
         if (pendingAnnounce != null) {
             handler.removeCallbacks(pendingAnnounce);
         }
-        pendingAnnounce = () -> editor.announceForAccessibility(text);
+        pendingAnnounce = () -> {
+            if (combo() && speakTts(text)) return;
+            editor.announceForAccessibility(text);
+        };
         handler.postDelayed(pendingAnnounce, 150);
     }
 
