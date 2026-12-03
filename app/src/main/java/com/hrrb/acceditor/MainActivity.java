@@ -32,6 +32,9 @@ import java.util.Locale;
 import android.view.accessibility.AccessibilityEvent;
 import android.widget.Button;
 import android.widget.TextView;
+import java.net.URLConnection;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
 
 public class MainActivity extends Activity {
 
@@ -159,7 +162,7 @@ public class MainActivity extends Activity {
         Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         i.addCategory(Intent.CATEGORY_OPENABLE);
         i.setType("*/*");
-        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/*", "application/json", "application/xml"});
+        i.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/*", "application/json", "application/xml", "application/pdf", "image/*"});
         try {
             startActivityForResult(i, REQ_OPEN);
         } catch (Exception e) {
@@ -189,11 +192,21 @@ public class MainActivity extends Activity {
                 }
             }
             byte[] b = out.toByteArray();
-            int off = 0;
-            if (b.length >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB && (b[2] & 0xFF) == 0xBF) {
-                off = 3;
+            String mimeType = getContentResolver().getType(uri);
+            
+            // Try to extract text based on MIME type
+            if (mimeType != null && mimeType.contains("pdf")) {
+                text = extractTextFromPdf(b);
+            } else if (mimeType != null && mimeType.contains("image")) {
+                text = S.t(this, "متن از تصویر استخراج نشد. برای استخراج متن از تصویر به نرم‌افزار OCR نیاز است.", "Text could not be extracted from the image. OCR software is required.");
+            } else {
+                // Try as plain text
+                int off = 0;
+                if (b.length >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB && (b[2] & 0xFF) == 0xBF) {
+                    off = 3;
+                }
+                text = new String(b, off, b.length - off, StandardCharsets.UTF_8);
             }
-            text = new String(b, off, b.length - off, StandardCharsets.UTF_8);
         } catch (Exception e) {
             toast(S.t(this, "خواندن فایل ممکن نشد", "Could not read the file"));
             return;
@@ -229,6 +242,144 @@ public class MainActivity extends Activity {
         updateLabel();
         editor.requestFocus();
         announce(S.t(this, "فایل بارگذاری شد", "File loaded"));
+    }
+
+    private String extractTextFromPdf(byte[] data) {
+        try {
+            StringBuilder text = new StringBuilder();
+            int pos = 0;
+            
+            // Look for text streams in PDF
+            while (pos < data.length - 2) {
+                if (data[pos] == 'B' && data[pos+1] == 'T') {
+                    pos += 2;
+                    // Found beginning of text object
+                    while (pos < data.length - 2) {
+                        if (data[pos] == 'E' && data[pos+1] == 'T') {
+                            break;
+                        }
+                        // Extract printable characters
+                        if (data[pos] >= 32 && data[pos] <= 126) {
+                            text.append((char) data[pos]);
+                        } else if (data[pos] == 10 || data[pos] == 13) {
+                            if (text.length() > 0 && text.charAt(text.length() - 1) != '
+') {
+                                text.append('
+');
+                            }
+                        }
+                        pos++;
+                    }
+                }
+                pos++;
+            }
+            
+            String result = text.toString().trim();
+            if (result.isEmpty()) {
+                return S.t(this, "متن از PDF استخراج نشد.", "No text could be extracted from PDF.");
+            }
+            return result;
+        } catch (Exception e) {
+            return S.t(this, "خطا در خواندن PDF", "Error reading PDF");
+        }
+    }
+
+    private void showUrlDialog() {
+        final EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setInputType(android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        input.setHint("https://example.com");
+        
+        new AlertDialog.Builder(this)
+                .setTitle(S.t(this, "دریافت صفحه وب", "Fetch web page"))
+                .setMessage(S.t(this, "URL صفحه را وارد کنید", "Enter the URL of the page"))
+                .setView(input)
+                .setPositiveButton(S.t(this, "دریافت", "Fetch"), (d, w) -> {
+                    String url = input.getText().toString().trim();
+                    if (!url.isEmpty()) {
+                        fetchWebContent(url);
+                    }
+                })
+                .setNegativeButton(S.t(this, "انصراف", "Cancel"), null)
+                .show();
+    }
+
+    private void fetchWebContent(String url) {
+        new Thread(() -> {
+            try {
+                java.net.URL u = new java.net.URL(url);
+                java.net.URLConnection conn = u.openConnection();
+                conn.setConnectTimeout(10000);
+                conn.setReadTimeout(10000);
+                
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(conn.getInputStream()))) {
+                    StringBuilder html = new StringBuilder();
+                    String line;
+                    while ((line = br.readLine()) != null) {
+                        html.append(line).append("
+");
+                    }
+                    
+                    String text = extractTextFromHtml(html.toString());
+                    runOnUiThread(() -> {
+                        final String content = text;
+                        if (editor.length() == 0) {
+                            editor.setText(content);
+                            editor.setSelection(0);
+                            fileLoaded();
+                            return;
+                        }
+                        new AlertDialog.Builder(MainActivity.this)
+                                .setTitle(S.t(MainActivity.this, "متن موجود است", "Existing text"))
+                                .setMessage(S.t(MainActivity.this, "در صفحه متن وجود دارد. چه کنم؟", "The editor already has text. What should I do?"))
+                                .setPositiveButton(S.t(MainActivity.this, "جایگزین متن موجود", "Replace"), (d, w) -> {
+                                    editor.setText(content);
+                                    editor.setSelection(0);
+                                    fileLoaded();
+                                })
+                                .setNeutralButton(S.t(MainActivity.this, "افزودن به انتها", "Append"), (d, w) -> {
+                                    editor.append(content);
+                                    editor.setSelection(editor.length());
+                                    fileLoaded();
+                                })
+                                .setNegativeButton(S.t(MainActivity.this, "انصراف", "Cancel"), null)
+                                .show();
+                    });
+                }
+            } catch (Exception e) {
+                runOnUiThread(() -> toast(S.t(MainActivity.this, "خطا در دریافت صفحه: " + e.getMessage(), "Error fetching page: " + e.getMessage())));
+            }
+        }).start();
+    }
+
+    private String extractTextFromHtml(String html) {
+        // Simple HTML to text extraction
+        String text = html;
+        
+        // Remove script and style tags
+        text = text.replaceAll("(?i)<script[^>]*>.*?</script>", "");
+        text = text.replaceAll("(?i)<style[^>]*>.*?</style>", "");
+        
+        // Remove HTML tags
+        text = text.replaceAll("<[^>]*>", "");
+        
+        // Decode HTML entities
+        text = text.replace("&nbsp;", " ");
+        text = text.replace("&amp;", "&");
+        text = text.replace("&lt;", "<");
+        text = text.replace("&gt;", ">");
+        text = text.replace("&quot;", """);
+        text = text.replace("&#39;", "'");
+        
+        // Clean up whitespace
+        text = text.replaceAll("\s+", " ");
+        text = text.trim();
+        
+        if (text.isEmpty()) {
+            return S.t(this, "متن از صفحه استخراج نشد.", "No text could be extracted from the page.");
+        }
+        
+        return text;
     }
 
     private boolean exitAfterSave = false;
@@ -338,6 +489,7 @@ public class MainActivity extends Activity {
 
     private void showMenu() {
         String[] items = {S.t(this, "انتخاب فایل", "Choose file"),
+                S.t(this, "دریافت صفحه وب", "Fetch web page"),
                 S.t(this, "زبان", "Language"),
                 S.t(this, "گفتار", "Speech"),
                 S.t(this, "راهنما", "Help")};
@@ -345,8 +497,9 @@ public class MainActivity extends Activity {
                 .setTitle(S.t(this, "منو", "Menu"))
                 .setItems(items, (d, w) -> {
                     if (w == 0) pickFile();
-                    else if (w == 1) showLanguage();
-                    else if (w == 2) showSpeechMode();
+                    else if (w == 1) showUrlDialog();
+                    else if (w == 2) showLanguage();
+                    else if (w == 3) showSpeechMode();
                     else showHelp();
                 })
                 .setNegativeButton(S.t(this, "بستن", "Close"), null)
@@ -509,20 +662,25 @@ public class MainActivity extends Activity {
         box.setLayoutDirection(S.fa(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         int pad = (int) (8 * getResources().getDisplayMetrics().density);
 
-        // labels
+        int p = Math.min(cursor(), editor.length());
+        
+        // labels - reordered per user request
+        // 1. Cursor position (number only)
         TextView lbl1 = new TextView(this);
-        lbl1.setText(S.t(this, "مکان نما و حرف فعلی: ", "Cursor and current character: ") + cursorInfo());
+        lbl1.setText(S.t(this, "موضع مکان نما: ", "Cursor position: ") + cursor());
         lbl1.setTextSize(16);
         lbl1.setPadding(pad, pad, pad, pad);
         box.addView(lbl1);
 
+        // 2. Current character
         TextView lbl2 = new TextView(this);
-        lbl2.setText(S.t(this, "متن انتخاب شده: ", "Selected text: ") + selectedTextOrNone());
+        lbl2.setText(S.t(this, "حرف فعلی: ", "Current character: ")
+                + (p >= editor.length() ? endText() : charText(p)));
         lbl2.setTextSize(16);
         lbl2.setPadding(pad, pad, pad, pad);
         box.addView(lbl2);
 
-        int p = Math.min(cursor(), editor.length());
+        // 3. Previous character
         TextView lbl3 = new TextView(this);
         lbl3.setText(S.t(this, "حرف قبلی: ", "Previous character: ")
                 + (p <= 0 ? startText() : charText(prevCharPos(p))));
@@ -530,13 +688,15 @@ public class MainActivity extends Activity {
         lbl3.setPadding(pad, pad, pad, pad);
         box.addView(lbl3);
 
+        // 4. Next character
         TextView lbl4 = new TextView(this);
         lbl4.setText(S.t(this, "حرف بعدی: ", "Next character: ")
-                + (p >= editor.length() ? endText() : charText(p)));
+                + (p >= editor.length() ? endText() : charText(nextCharPos(p))));
         lbl4.setTextSize(16);
         lbl4.setPadding(pad, pad, pad, pad);
         box.addView(lbl4);
 
+        // 5. Previous word
         TextView lbl5 = new TextView(this);
         lbl5.setText(S.t(this, "کلمه قبلی: ", "Previous word: ")
                 + (p <= 0 ? startText() : wordText(prevWordPos(p))));
@@ -544,12 +704,20 @@ public class MainActivity extends Activity {
         lbl5.setPadding(pad, pad, pad, pad);
         box.addView(lbl5);
 
+        // 6. Current word
         TextView lbl6 = new TextView(this);
-        lbl6.setText(S.t(this, "کلمه بعدی: ", "Next word: ")
-                + wordText(p));
+        lbl6.setText(S.t(this, "کلمه فعلی: ", "Current word: ") + currentWordText(p));
         lbl6.setTextSize(16);
         lbl6.setPadding(pad, pad, pad, pad);
         box.addView(lbl6);
+
+        // 7. Next word
+        TextView lbl7 = new TextView(this);
+        lbl7.setText(S.t(this, "کلمه بعدی: ", "Next word: ")
+                + wordText(p));
+        lbl7.setTextSize(16);
+        lbl7.setPadding(pad, pad, pad, pad);
+        box.addView(lbl7);
 
         // read buttons
         Button btn1 = new Button(this);
@@ -743,6 +911,41 @@ public class MainActivity extends Activity {
         while (end < n && !isWs(t.charAt(end))) {
             end++;
         }
+        return t.subSequence(start, end).toString();
+    }
+
+    /** The word containing the cursor position. */
+    private String currentWordText(int pos) {
+        CharSequence t = editor.getText();
+        int n = t.length();
+        if (pos >= n) {
+            return endText();
+        }
+        
+        // If cursor is on whitespace, find the next word
+        if (isWs(t.charAt(pos))) {
+            int i = pos;
+            while (i < n && isWs(t.charAt(i))) {
+                i++;
+            }
+            if (i >= n) {
+                return endText();
+            }
+            pos = i;
+        }
+        
+        // Find start of word
+        int start = pos;
+        while (start > 0 && !isWs(t.charAt(start - 1))) {
+            start--;
+        }
+        
+        // Find end of word
+        int end = pos;
+        while (end < n && !isWs(t.charAt(end))) {
+            end++;
+        }
+        
         return t.subSequence(start, end).toString();
     }
 
