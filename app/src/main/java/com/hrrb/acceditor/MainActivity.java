@@ -37,7 +37,6 @@ public class MainActivity extends Activity {
 
     private View root;
     private TextView titleView;
-    private TextView cursorLabel;
     private CursorEditText editor;
     private Button btnMenu;
     private Button btnReadMode;
@@ -74,7 +73,6 @@ public class MainActivity extends Activity {
 
         root = findViewById(R.id.root);
         titleView = findViewById(R.id.titleView);
-        cursorLabel = findViewById(R.id.cursorLabel);
         editor = findViewById(R.id.editor);
         btnMenu = findViewById(R.id.btnMenu);
         btnReadMode = findViewById(R.id.btnReadMode);
@@ -506,43 +504,75 @@ public class MainActivity extends Activity {
     }
 
     private void showReadMode() {
-        final String[] names = {
-            S.t(this, "مکان نما و حرف فعلی", "Cursor and current character"),
-            S.t(this, "متن انتخاب شده", "Selected text"),
-            S.t(this, "خواندن حرف قبلی", "Read previous character"),
-            S.t(this, "خواندن حرف بعدی", "Read next character"),
-            S.t(this, "خواندن کلمه قبلی", "Read previous word"),
-            S.t(this, "خواندن کلمه بعدی", "Read next word"),
-            S.t(this, "خواندن خط فعلی", "Read current line"),
-            S.t(this, "خواندن پاراگراف", "Read paragraph"),
-            S.t(this, "خواندن تا انتهای متن", "Read to end of text")};
         android.widget.LinearLayout box = new android.widget.LinearLayout(this);
         box.setOrientation(android.widget.LinearLayout.VERTICAL);
         box.setLayoutDirection(S.fa(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
-        for (int i = 0; i < names.length; i++) {
-            final int k = i;
-            Button b = new Button(this);
-            b.setText(names[i]);
-            b.setAllCaps(false);
-            b.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
-            b.setOnClickListener(v -> {
-                int p = Math.min(cursor(), editor.length());
-                String r;
-                switch (k) {
-                    case 0: r = cursorInfo(); break;
-                    case 1: r = selectedTextOrNone(); break;
-                    case 2: r = p <= 0 ? startText() : charText(prevCharPos(p)); break;
-                    case 3: r = p >= editor.length() ? endText() : charText(p); break;
-                    case 4: r = p <= 0 ? startText() : wordText(prevWordPos(p)); break;
-                    case 5: r = wordText(p >= editor.length() ? p : p); break;
-                    case 6: r = lineText(); break;
-                    case 7: r = paragraphText(); break;
-                    default: r = toEndText(); break;
-                }
-                readAloud(r);
-            });
-            box.addView(b);
-        }
+        int pad = (int) (8 * getResources().getDisplayMetrics().density);
+
+        // labels
+        TextView lbl1 = new TextView(this);
+        lbl1.setText(S.t(this, "مکان نما و حرف فعلی: ", "Cursor and current character: ") + cursorInfo());
+        lbl1.setTextSize(16);
+        lbl1.setPadding(pad, pad, pad, pad);
+        box.addView(lbl1);
+
+        TextView lbl2 = new TextView(this);
+        lbl2.setText(S.t(this, "متن انتخاب شده: ", "Selected text: ") + selectedTextOrNone());
+        lbl2.setTextSize(16);
+        lbl2.setPadding(pad, pad, pad, pad);
+        box.addView(lbl2);
+
+        int p = Math.min(cursor(), editor.length());
+        TextView lbl3 = new TextView(this);
+        lbl3.setText(S.t(this, "حرف قبلی: ", "Previous character: ")
+                + (p <= 0 ? startText() : charText(prevCharPos(p))));
+        lbl3.setTextSize(16);
+        lbl3.setPadding(pad, pad, pad, pad);
+        box.addView(lbl3);
+
+        TextView lbl4 = new TextView(this);
+        lbl4.setText(S.t(this, "حرف بعدی: ", "Next character: ")
+                + (p >= editor.length() ? endText() : charText(p)));
+        lbl4.setTextSize(16);
+        lbl4.setPadding(pad, pad, pad, pad);
+        box.addView(lbl4);
+
+        TextView lbl5 = new TextView(this);
+        lbl5.setText(S.t(this, "کلمه قبلی: ", "Previous word: ")
+                + (p <= 0 ? startText() : wordText(prevWordPos(p))));
+        lbl5.setTextSize(16);
+        lbl5.setPadding(pad, pad, pad, pad);
+        box.addView(lbl5);
+
+        TextView lbl6 = new TextView(this);
+        lbl6.setText(S.t(this, "کلمه بعدی: ", "Next word: ")
+                + wordText(p));
+        lbl6.setTextSize(16);
+        lbl6.setPadding(pad, pad, pad, pad);
+        box.addView(lbl6);
+
+        // read buttons
+        Button btn1 = new Button(this);
+        btn1.setText(S.t(this, "خواندن خط فعلی", "Read current line"));
+        btn1.setAllCaps(false);
+        btn1.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+        btn1.setOnClickListener(v -> readAloud(lineText()));
+        box.addView(btn1);
+
+        Button btn2 = new Button(this);
+        btn2.setText(S.t(this, "خواندن پاراگراف", "Read paragraph"));
+        btn2.setAllCaps(false);
+        btn2.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+        btn2.setOnClickListener(v -> readAloud(paragraphText()));
+        box.addView(btn2);
+
+        Button btn3 = new Button(this);
+        btn3.setText(S.t(this, "خواندن تا انتهای متن", "Read to end of text"));
+        btn3.setAllCaps(false);
+        btn3.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+        btn3.setOnClickListener(v -> readAloud(toEndText()));
+        box.addView(btn3);
+
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(box);
         new AlertDialog.Builder(this)
@@ -592,27 +622,7 @@ public class MainActivity extends Activity {
     }
 
     private void updateLabel() {
-        int p = cursor();
-        int len = editor.length();
-        String ch;
-        if (p >= len) {
-            ch = S.t(this, "انتها", "end of text");
-        } else {
-            char c = editor.getText().charAt(p);
-            if (c == ' ') {
-                ch = S.t(this, "فاصله", "space");
-            } else if (c == '\n') {
-                ch = S.t(this, "خط جدید", "new line");
-            } else if (c == '\t') {
-                ch = S.t(this, "تب", "tab");
-            } else {
-                ch = String.valueOf(c);
-            }
-        }
-        int sel = Math.abs(editor.getSelectionEnd() - editor.getSelectionStart());
-        cursorLabel.setText(S.t(this, "مکان نما: ", "Cursor position: ") + p
-                + S.t(this, "، حرف: ", ", character: ") + ch
-                + S.t(this, "، انتخاب: ", ", selected: ") + sel);
+        // removed: cursor info now shown in read mode dialog
     }
 
     @Override

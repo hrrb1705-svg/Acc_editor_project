@@ -44,15 +44,6 @@
             android:textAllCaps="false" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/cursorLabel"
-        android:visibility="gone"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
-        android:textSize="18sp" />
-
     <ScrollView
         android:id="@+id/scroll"
         android:layout_width="match_parent"
