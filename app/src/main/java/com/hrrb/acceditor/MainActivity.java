@@ -262,10 +262,8 @@ public class MainActivity extends Activity {
                         if (data[pos] >= 32 && data[pos] <= 126) {
                             text.append((char) data[pos]);
                         } else if (data[pos] == 10 || data[pos] == 13) {
-                            if (text.length() > 0 && text.charAt(text.length() - 1) != '
-') {
-                                text.append('
-');
+                            if (text.length() > 0 && text.charAt(text.length() - 1) != '\n') {
+                                text.append('\n');
                             }
                         }
                         pos++;
@@ -316,8 +314,7 @@ public class MainActivity extends Activity {
                     StringBuilder html = new StringBuilder();
                     String line;
                     while ((line = br.readLine()) != null) {
-                        html.append(line).append("
-");
+                        html.append(line).append("\n");
                     }
                     
                     String text = extractTextFromHtml(html.toString());
@@ -368,7 +365,7 @@ public class MainActivity extends Activity {
         text = text.replace("&amp;", "&");
         text = text.replace("&lt;", "<");
         text = text.replace("&gt;", ">");
-        text = text.replace("&quot;", """);
+        text = text.replace("&quot;", "\"");
         text = text.replace("&#39;", "'");
         
         // Clean up whitespace
