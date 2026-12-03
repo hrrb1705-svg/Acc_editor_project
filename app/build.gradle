@@ -1,0 +1,41 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.hrrb.acceditor'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId 'com.hrrb.acceditor'
+        minSdk 26
+        targetSdk 34
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            // All values come from GitHub Actions secrets (see .github/workflows/android.yml).
+            storeFile file(System.getenv('KEYSTORE_PATH') ?: 'missing.keystore')
+            storePassword System.getenv('BNA_KS_PASS') ?: ''
+            keyAlias System.getenv('BNA_KEY_ALIAS') ?: ''
+            keyPassword System.getenv('BNA_KEY_PASS') ?: ''
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.release
+        }
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
