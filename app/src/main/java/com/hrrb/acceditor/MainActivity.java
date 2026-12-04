@@ -578,6 +578,7 @@ public class MainActivity extends Activity {
 
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady;
+    private boolean mlkitInitialized = false;
 
     private boolean combo() {
         return "combo".equals(S.prefs(this).getString("speech", "combo"));
@@ -586,6 +587,18 @@ public class MainActivity extends Activity {
     private void initTts() {
         tts = new android.speech.tts.TextToSpeech(this, status ->
                 ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS);
+        
+        // Eager init ML Kit Text Recognizer to avoid delay on first use
+        new Thread(() -> {
+            try {
+                com.google.mlkit.vision.text.TextRecognizer recognizer = 
+                    com.google.mlkit.vision.text.TextRecognition.getClient(
+                        com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
+                mlkitInitialized = true;
+            } catch (Exception e) {
+                // Ignore init errors
+            }
+        }).start();
     }
 
     private boolean speakTts(String text) {
@@ -712,6 +725,62 @@ public class MainActivity extends Activity {
         return r.isEmpty() ? endText() : r;
     }
 
+    // Position helpers for line/paragraph navigation
+    private int currLineStartPos() {
+        Layout lo = editor.getLayout();
+        if (lo == null || lo.getLineCount() == 0) return 0;
+        int p = Math.min(cursor(), editor.length());
+        int ln = lo.getLineForOffset(p);
+        return lo.getLineStart(ln);
+    }
+
+    private int prevLineStartPos() {
+        Layout lo = editor.getLayout();
+        if (lo == null || lo.getLineCount() == 0) return 0;
+        int p = Math.min(cursor(), editor.length());
+        int ln = lo.getLineForOffset(p);
+        if (ln <= 0) return 0;
+        return lo.getLineStart(ln - 1);
+    }
+
+    private int nextLineStartPos() {
+        Layout lo = editor.getLayout();
+        if (lo == null || lo.getLineCount() == 0) return editor.length();
+        int p = Math.min(cursor(), editor.length());
+        int ln = lo.getLineForOffset(p);
+        if (ln >= lo.getLineCount() - 1) return editor.length();
+        return lo.getLineStart(ln + 1);
+    }
+
+    private int currParaStartPos() {
+        CharSequence t = editor.getText();
+        int p = Math.min(cursor(), t.length());
+        int st = p;
+        while (st > 0 && t.charAt(st - 1) != '\n') st--;
+        return st;
+    }
+
+    private int prevParaStartPos() {
+        CharSequence t = editor.getText();
+        int p = Math.min(cursor(), t.length());
+        int st = p;
+        while (st > 0 && t.charAt(st - 1) != '\n') st--;
+        if (st == 0) return 0;
+        st--;
+        while (st > 0 && t.charAt(st - 1) != '\n') st--;
+        return st;
+    }
+
+    private int nextParaStartPos() {
+        CharSequence t = editor.getText();
+        int p = Math.min(cursor(), t.length());
+        int en = p;
+        while (en < t.length() && t.charAt(en) != '\n') en++;
+        if (en >= t.length()) return t.length();
+        en++;
+        return en;
+    }
+
     private void readAloud(String text) {
         if (combo() && speakTts(text)) return;
         announce(text);
@@ -791,7 +860,10 @@ public class MainActivity extends Activity {
         btnPrevLine.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
         android.widget.LinearLayout.LayoutParams lp1 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         btnPrevLine.setLayoutParams(lp1);
-        btnPrevLine.setOnClickListener(v -> readAloud(prevLineText()));
+        btnPrevLine.setOnClickListener(v -> {
+            moveTo(prevLineStartPos(), false, KIND_OTHER);
+            readAloud(prevLineText());
+        });
         lineRow.addView(btnPrevLine);
         
         Button btnCurrLine = new Button(this);
@@ -800,7 +872,10 @@ public class MainActivity extends Activity {
         btnCurrLine.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
         android.widget.LinearLayout.LayoutParams lp2 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         btnCurrLine.setLayoutParams(lp2);
-        btnCurrLine.setOnClickListener(v -> readAloud(lineText()));
+        btnCurrLine.setOnClickListener(v -> {
+            moveTo(currLineStartPos(), false, KIND_OTHER);
+            readAloud(lineText());
+        });
         lineRow.addView(btnCurrLine);
         
         Button btnNextLine = new Button(this);
@@ -809,7 +884,10 @@ public class MainActivity extends Activity {
         btnNextLine.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
         android.widget.LinearLayout.LayoutParams lp3 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         btnNextLine.setLayoutParams(lp3);
-        btnNextLine.setOnClickListener(v -> readAloud(nextLineText()));
+        btnNextLine.setOnClickListener(v -> {
+            moveTo(nextLineStartPos(), false, KIND_OTHER);
+            readAloud(nextLineText());
+        });
         lineRow.addView(btnNextLine);
         
         box.addView(lineRow);
@@ -825,7 +903,10 @@ public class MainActivity extends Activity {
         btnPrevPara.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
         android.widget.LinearLayout.LayoutParams lp4 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         btnPrevPara.setLayoutParams(lp4);
-        btnPrevPara.setOnClickListener(v -> readAloud(prevParagraphText()));
+        btnPrevPara.setOnClickListener(v -> {
+            moveTo(prevParaStartPos(), false, KIND_OTHER);
+            readAloud(prevParagraphText());
+        });
         paraRow.addView(btnPrevPara);
         
         Button btnCurrPara = new Button(this);
@@ -834,7 +915,10 @@ public class MainActivity extends Activity {
         btnCurrPara.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
         android.widget.LinearLayout.LayoutParams lp5 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         btnCurrPara.setLayoutParams(lp5);
-        btnCurrPara.setOnClickListener(v -> readAloud(paragraphText()));
+        btnCurrPara.setOnClickListener(v -> {
+            moveTo(currParaStartPos(), false, KIND_OTHER);
+            readAloud(paragraphText());
+        });
         paraRow.addView(btnCurrPara);
         
         Button btnNextPara = new Button(this);
@@ -843,7 +927,10 @@ public class MainActivity extends Activity {
         btnNextPara.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
         android.widget.LinearLayout.LayoutParams lp6 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
         btnNextPara.setLayoutParams(lp6);
-        btnNextPara.setOnClickListener(v -> readAloud(nextParagraphText()));
+        btnNextPara.setOnClickListener(v -> {
+            moveTo(nextParaStartPos(), false, KIND_OTHER);
+            readAloud(nextParagraphText());
+        });
         paraRow.addView(btnNextPara);
         
         box.addView(paraRow);
@@ -858,7 +945,7 @@ public class MainActivity extends Activity {
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(box);
         new AlertDialog.Builder(this)
-                .setTitle(S.t(this, "حالت خواندن", "Read mode"))
+                .setTitle(S.t(this, "فقط خواندن", "Read only"))
                 .setView(sv)
                 .setPositiveButton(S.t(this, "بستن", "Close"), (d, w) -> {
                     if (tts != null) tts.stop();
