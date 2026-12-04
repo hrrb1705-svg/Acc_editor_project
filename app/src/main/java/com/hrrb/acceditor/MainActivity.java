@@ -290,7 +290,12 @@ public class MainActivity extends Activity {
                         bitmap.recycle();
                     })
                     .addOnFailureListener(e -> {
-                        toast(S.t(this, "خطا در خواندن متن از تصویر: ", "Error reading text from image: ") + e.getMessage());
+                        String errMsg = S.t(this, "خطا در خواندن متن از تصویر:\n", "Error reading text from image:\n") + e.toString();
+                        new android.app.AlertDialog.Builder(this)
+                                .setTitle(S.t(this, "خطا", "Error"))
+                                .setMessage(errMsg)
+                                .setPositiveButton(S.t(this, "باشه", "OK"), null)
+                                .show();
                         bitmap.recycle();
                     });
         } catch (Exception e) {
@@ -862,7 +867,8 @@ public class MainActivity extends Activity {
         btnPrevLine.setLayoutParams(lp1);
         btnPrevLine.setOnClickListener(v -> {
             moveTo(prevLineStartPos(), false, KIND_OTHER);
-            readAloud(prevLineText());
+            updateLabel();
+            readAloud(lineText());
         });
         lineRow.addView(btnPrevLine);
         
@@ -874,6 +880,7 @@ public class MainActivity extends Activity {
         btnCurrLine.setLayoutParams(lp2);
         btnCurrLine.setOnClickListener(v -> {
             moveTo(currLineStartPos(), false, KIND_OTHER);
+            updateLabel();
             readAloud(lineText());
         });
         lineRow.addView(btnCurrLine);
@@ -886,7 +893,8 @@ public class MainActivity extends Activity {
         btnNextLine.setLayoutParams(lp3);
         btnNextLine.setOnClickListener(v -> {
             moveTo(nextLineStartPos(), false, KIND_OTHER);
-            readAloud(nextLineText());
+            updateLabel();
+            readAloud(lineText());
         });
         lineRow.addView(btnNextLine);
         
@@ -905,7 +913,8 @@ public class MainActivity extends Activity {
         btnPrevPara.setLayoutParams(lp4);
         btnPrevPara.setOnClickListener(v -> {
             moveTo(prevParaStartPos(), false, KIND_OTHER);
-            readAloud(prevParagraphText());
+            updateLabel();
+            readAloud(paragraphText());
         });
         paraRow.addView(btnPrevPara);
         
@@ -917,6 +926,7 @@ public class MainActivity extends Activity {
         btnCurrPara.setLayoutParams(lp5);
         btnCurrPara.setOnClickListener(v -> {
             moveTo(currParaStartPos(), false, KIND_OTHER);
+            updateLabel();
             readAloud(paragraphText());
         });
         paraRow.addView(btnCurrPara);
@@ -929,7 +939,8 @@ public class MainActivity extends Activity {
         btnNextPara.setLayoutParams(lp6);
         btnNextPara.setOnClickListener(v -> {
             moveTo(nextParaStartPos(), false, KIND_OTHER);
-            readAloud(nextParagraphText());
+            updateLabel();
+            readAloud(paragraphText());
         });
         paraRow.addView(btnNextPara);
         
@@ -961,7 +972,7 @@ public class MainActivity extends Activity {
         setTitle(name);
         titleView.setText(name);
         btnMenu.setText(S.t(this, "منو", "Menu"));
-        btnReadMode.setText(S.t(this, "حالت خواندن", "Read mode"));
+        btnReadMode.setText(S.t(this, "فقط خواندن", "Read only"));
         editor.setHint(S.t(this, "متن را اینجا بنویسید", "Type your text here"));
 
         btnSave.setText(S.t(this, "ذخیره", "Save"));
