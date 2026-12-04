@@ -141,6 +141,9 @@ public class MainActivity extends Activity {
         updateButtons();
         updateLabel();
 
+        // Initialize PDFBox
+        com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
+
         initTts();
         handleViewIntent(getIntent());
     }
@@ -179,7 +182,6 @@ public class MainActivity extends Activity {
     }
 
     private void readFile(Uri uri) {
-        String text;
         try (InputStream in = getContentResolver().openInputStream(uri)) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
@@ -196,21 +198,26 @@ public class MainActivity extends Activity {
             
             // Try to extract text based on MIME type
             if (mimeType != null && mimeType.contains("pdf")) {
-                text = extractTextFromPdf(b);
+                String text = extractTextFromPdf(b);
+                handleExtractedText(text);
             } else if (mimeType != null && mimeType.contains("image")) {
-                text = S.t(this, "متن از تصویر استخراج نشد. برای استخراج متن از تصویر به نرم‌افزار OCR نیاز است.", "Text could not be extracted from the image. OCR software is required.");
+                // Extract text using ML Kit OCR (async)
+                extractTextFromImage(b);
             } else {
                 // Try as plain text
                 int off = 0;
                 if (b.length >= 3 && (b[0] & 0xFF) == 0xEF && (b[1] & 0xFF) == 0xBB && (b[2] & 0xFF) == 0xBF) {
                     off = 3;
                 }
-                text = new String(b, off, b.length - off, StandardCharsets.UTF_8);
+                String text = new String(b, off, b.length - off, StandardCharsets.UTF_8);
+                handleExtractedText(text);
             }
         } catch (Exception e) {
             toast(S.t(this, "خواندن فایل ممکن نشد", "Could not read the file"));
-            return;
         }
+    }
+
+    private void handleExtractedText(String text) {
         final String content = text;
         if (editor.length() == 0) {
             editor.setText(content);
@@ -246,39 +253,48 @@ public class MainActivity extends Activity {
 
     private String extractTextFromPdf(byte[] data) {
         try {
-            StringBuilder text = new StringBuilder();
-            int pos = 0;
+            com.tom_roush.pdfbox.pdmodel.PDDocument doc = com.tom_roush.pdfbox.pdmodel.PDDocument.load(data);
+            com.tom_roush.pdfbox.text.PDFTextStripper stripper = new com.tom_roush.pdfbox.text.PDFTextStripper();
+            String text = stripper.getText(doc);
+            doc.close();
             
-            // Look for text streams in PDF
-            while (pos < data.length - 2) {
-                if (data[pos] == 'B' && data[pos+1] == 'T') {
-                    pos += 2;
-                    // Found beginning of text object
-                    while (pos < data.length - 2) {
-                        if (data[pos] == 'E' && data[pos+1] == 'T') {
-                            break;
-                        }
-                        // Extract printable characters
-                        if (data[pos] >= 32 && data[pos] <= 126) {
-                            text.append((char) data[pos]);
-                        } else if (data[pos] == 10 || data[pos] == 13) {
-                            if (text.length() > 0 && text.charAt(text.length() - 1) != '\n') {
-                                text.append('\n');
-                            }
-                        }
-                        pos++;
-                    }
-                }
-                pos++;
-            }
-            
-            String result = text.toString().trim();
-            if (result.isEmpty()) {
+            if (text == null || text.trim().isEmpty()) {
                 return S.t(this, "متن از PDF استخراج نشد.", "No text could be extracted from PDF.");
             }
-            return result;
+            return text.trim();
         } catch (Exception e) {
-            return S.t(this, "خطا در خواندن PDF", "Error reading PDF");
+            return S.t(this, "خطا در خواندن PDF: ", "Error reading PDF: ") + e.getMessage();
+        }
+    }
+
+    private void extractTextFromImage(byte[] data) {
+        try {
+            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length);
+            if (bitmap == null) {
+                toast(S.t(this, "تصویر نامعتبر است", "Invalid image"));
+                return;
+            }
+
+            com.google.mlkit.vision.common.InputImage image = com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0);
+            com.google.mlkit.vision.text.TextRecognizer recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
+                    com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
+
+            recognizer.process(image)
+                    .addOnSuccessListener(visionText -> {
+                        String text = visionText.getText();
+                        if (text == null || text.trim().isEmpty()) {
+                            toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image"));
+                        } else {
+                            handleExtractedText(text.trim());
+                        }
+                        bitmap.recycle();
+                    })
+                    .addOnFailureListener(e -> {
+                        toast(S.t(this, "خطا در خواندن متن از تصویر: ", "Error reading text from image: ") + e.getMessage());
+                        bitmap.recycle();
+                    });
+        } catch (Exception e) {
+            toast(S.t(this, "خطا در پردازش تصویر: ", "Error processing image: ") + e.getMessage());
         }
     }
 
@@ -615,8 +631,32 @@ public class MainActivity extends Activity {
     }
 
     private String lineText() {
+        return lineTextAt(cursor());
+    }
+
+    private String prevLineText() {
+        Layout lo = editor.getLayout();
+        if (lo == null || lo.getLineCount() == 0) return S.t(this, "خطی موجود نیست", "No line available");
+        int p = Math.min(cursor(), editor.length());
+        int ln = lo.getLineForOffset(p);
+        if (ln <= 0) return S.t(this, "ابتدای متن", "Start of text");
+        int pos = lo.getLineStart(ln - 1);
+        return lineTextAt(pos);
+    }
+
+    private String nextLineText() {
+        Layout lo = editor.getLayout();
+        if (lo == null || lo.getLineCount() == 0) return S.t(this, "خطی موجود نیست", "No line available");
+        int p = Math.min(cursor(), editor.length());
+        int ln = lo.getLineForOffset(p);
+        if (ln >= lo.getLineCount() - 1) return S.t(this, "انتهای متن", "End of text");
+        int pos = lo.getLineStart(ln + 1);
+        return lineTextAt(pos);
+    }
+
+    private String lineTextAt(int p) {
         CharSequence t = editor.getText();
-        int p = Math.min(cursor(), t.length());
+        p = Math.min(p, t.length());
         int st = p;
         while (st > 0 && t.charAt(st - 1) != '\n') st--;
         int en = p;
@@ -632,8 +672,32 @@ public class MainActivity extends Activity {
     }
 
     private String paragraphText() {
+        return paragraphTextAt(cursor());
+    }
+
+    private String prevParagraphText() {
         CharSequence t = editor.getText();
         int p = Math.min(cursor(), t.length());
+        int st = p;
+        while (st > 0 && t.charAt(st - 1) != '\n') st--;
+        if (st == 0) return S.t(this, "ابتدای متن", "Start of text");
+        st--;
+        return paragraphTextAt(st);
+    }
+
+    private String nextParagraphText() {
+        CharSequence t = editor.getText();
+        int p = Math.min(cursor(), t.length());
+        int en = p;
+        while (en < t.length() && t.charAt(en) != '\n') en++;
+        if (en >= t.length()) return S.t(this, "انتهای متن", "End of text");
+        en++;
+        return paragraphTextAt(en);
+    }
+
+    private String paragraphTextAt(int p) {
+        CharSequence t = editor.getText();
+        p = Math.min(p, t.length());
         int st = p;
         while (st > 0 && t.charAt(st - 1) != '\n') st--;
         int en = p;
@@ -711,25 +775,78 @@ public class MainActivity extends Activity {
         // 7. Next word
         TextView lbl7 = new TextView(this);
         lbl7.setText(S.t(this, "کلمه بعدی: ", "Next word: ")
-                + wordText(p));
+                + wordText(nextWordPos(p)));
         lbl7.setTextSize(16);
         lbl7.setPadding(pad, pad, pad, pad);
         box.addView(lbl7);
 
-        // read buttons
-        Button btn1 = new Button(this);
-        btn1.setText(S.t(this, "خواندن خط فعلی", "Read current line"));
-        btn1.setAllCaps(false);
-        btn1.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
-        btn1.setOnClickListener(v -> readAloud(lineText()));
-        box.addView(btn1);
+        // Line buttons row
+        android.widget.LinearLayout lineRow = new android.widget.LinearLayout(this);
+        lineRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        lineRow.setLayoutDirection(S.fa(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        
+        Button btnPrevLine = new Button(this);
+        btnPrevLine.setText(S.t(this, "خط قبلی", "Previous line"));
+        btnPrevLine.setAllCaps(false);
+        btnPrevLine.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+        android.widget.LinearLayout.LayoutParams lp1 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        btnPrevLine.setLayoutParams(lp1);
+        btnPrevLine.setOnClickListener(v -> readAloud(prevLineText()));
+        lineRow.addView(btnPrevLine);
+        
+        Button btnCurrLine = new Button(this);
+        btnCurrLine.setText(S.t(this, "خط فعلی", "Current line"));
+        btnCurrLine.setAllCaps(false);
+        btnCurrLine.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+        android.widget.LinearLayout.LayoutParams lp2 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        btnCurrLine.setLayoutParams(lp2);
+        btnCurrLine.setOnClickListener(v -> readAloud(lineText()));
+        lineRow.addView(btnCurrLine);
+        
+        Button btnNextLine = new Button(this);
+        btnNextLine.setText(S.t(this, "خط بعدی", "Next line"));
+        btnNextLine.setAllCaps(false);
+        btnNextLine.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+        android.widget.LinearLayout.LayoutParams lp3 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        btnNextLine.setLayoutParams(lp3);
+        btnNextLine.setOnClickListener(v -> readAloud(nextLineText()));
+        lineRow.addView(btnNextLine);
+        
+        box.addView(lineRow);
 
-        Button btn2 = new Button(this);
-        btn2.setText(S.t(this, "خواندن پاراگراف", "Read paragraph"));
-        btn2.setAllCaps(false);
-        btn2.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
-        btn2.setOnClickListener(v -> readAloud(paragraphText()));
-        box.addView(btn2);
+        // Paragraph buttons row
+        android.widget.LinearLayout paraRow = new android.widget.LinearLayout(this);
+        paraRow.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+        paraRow.setLayoutDirection(S.fa(this) ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        
+        Button btnPrevPara = new Button(this);
+        btnPrevPara.setText(S.t(this, "پاراگراف قبلی", "Previous paragraph"));
+        btnPrevPara.setAllCaps(false);
+        btnPrevPara.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+        android.widget.LinearLayout.LayoutParams lp4 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        btnPrevPara.setLayoutParams(lp4);
+        btnPrevPara.setOnClickListener(v -> readAloud(prevParagraphText()));
+        paraRow.addView(btnPrevPara);
+        
+        Button btnCurrPara = new Button(this);
+        btnCurrPara.setText(S.t(this, "پاراگراف فعلی", "Current paragraph"));
+        btnCurrPara.setAllCaps(false);
+        btnCurrPara.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+        android.widget.LinearLayout.LayoutParams lp5 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        btnCurrPara.setLayoutParams(lp5);
+        btnCurrPara.setOnClickListener(v -> readAloud(paragraphText()));
+        paraRow.addView(btnCurrPara);
+        
+        Button btnNextPara = new Button(this);
+        btnNextPara.setText(S.t(this, "پاراگراف بعدی", "Next paragraph"));
+        btnNextPara.setAllCaps(false);
+        btnNextPara.setMinHeight((int) (52 * getResources().getDisplayMetrics().density));
+        android.widget.LinearLayout.LayoutParams lp6 = new android.widget.LinearLayout.LayoutParams(0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1);
+        btnNextPara.setLayoutParams(lp6);
+        btnNextPara.setOnClickListener(v -> readAloud(nextParagraphText()));
+        paraRow.addView(btnNextPara);
+        
+        box.addView(paraRow);
 
         Button btn3 = new Button(this);
         btn3.setText(S.t(this, "خواندن تا انتهای متن", "Read to end of text"));

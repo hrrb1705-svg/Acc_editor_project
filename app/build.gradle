@@ -39,3 +39,11 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // ML Kit for OCR
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.0'
+    
+    // PDFBox for Android
+    implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
+}
