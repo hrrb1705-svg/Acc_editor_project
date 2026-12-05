@@ -21,11 +21,6 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
       - name: Restore signing keystore from secret
         env:
           BNA_KEYSTORE_B64: ${{ secrets.BNA_KEYSTORE_B64 }}
@@ -34,12 +29,19 @@ jobs:
           echo "$BNA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
+      - name: Setup Gradle wrapper
+        run: |
+          curl -sL https://services.gradle.org/distributions/gradle-8.9-bin.zip -o gradle.zip
+          unzip -q gradle.zip
+          ./gradle-8.9/bin/gradle wrapper --gradle-version 8.9
+          rm -rf gradle-8.9 gradle.zip
+
       - name: Build debug APK
         env:
           BNA_KS_PASS: ${{ secrets.BNA_KS_PASS }}
           BNA_KEY_PASS: ${{ secrets.BNA_KEY_PASS }}
           BNA_KEY_ALIAS: ${{ secrets.BNA_KEY_ALIAS }}
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Keep APK as build artifact
         uses: actions/upload-artifact@v4
