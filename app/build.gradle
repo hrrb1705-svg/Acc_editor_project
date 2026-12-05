@@ -41,8 +41,8 @@ android {
 }
 
 dependencies {
-    // ML Kit for OCR
-    implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.0'
+    // ML Kit for OCR (bundled model - no download needed)
+    implementation 'com.google.mlkit:text-recognition:16.0.0'
     
     // PDFBox for Android
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
