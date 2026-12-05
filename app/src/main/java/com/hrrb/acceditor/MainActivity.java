@@ -58,6 +58,9 @@ public class MainActivity extends Activity {
     private Button btnPrevChar;
     private Button btnNextChar;
     private Button btnNextWord;
+    private TextView lblPrevChar;
+    private TextView lblCurrChar;
+    private TextView lblNextChar;
 
     private static final int KIND_CHAR = 0;
     private static final int KIND_WORD = 1;
@@ -94,6 +97,9 @@ public class MainActivity extends Activity {
         btnPrevChar = findViewById(R.id.btnPrevChar);
         btnNextChar = findViewById(R.id.btnNextChar);
         btnNextWord = findViewById(R.id.btnNextWord);
+        lblPrevChar = findViewById(R.id.lblPrevChar);
+        lblCurrChar = findViewById(R.id.lblCurrChar);
+        lblNextChar = findViewById(R.id.lblNextChar);
 
         if (Build.VERSION.SDK_INT >= 28) {
             titleView.setAccessibilityHeading(true);
@@ -268,39 +274,47 @@ public class MainActivity extends Activity {
     }
 
     private void extractTextFromImage(byte[] data) {
-        try {
-            android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length);
-            if (bitmap == null) {
-                toast(S.t(this, "تصویر نامعتبر است", "Invalid image"));
-                return;
+        new Thread(() -> {
+            try {
+                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length);
+                if (bitmap == null) {
+                    runOnUiThread(() -> toast(S.t(this, "تصویر نامعتبر است", "Invalid image")));
+                    return;
+                }
+
+                // Initialize Tesseract if not already done
+                if (!tessInitialized) {
+                    initTesseract();
+                }
+
+                if (tessApi == null) {
+                    runOnUiThread(() -> toast(S.t(this, "Tesseract راه‌اندازی نشد", "Tesseract initialization failed")));
+                    bitmap.recycle();
+                    return;
+                }
+
+                // Set bitmap and recognize text
+                tessApi.setImage(bitmap);
+                String text = tessApi.getUTF8Text();
+                tessApi.clear();
+                bitmap.recycle();
+
+                if (text == null || text.trim().isEmpty()) {
+                    runOnUiThread(() -> toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image")));
+                } else {
+                    runOnUiThread(() -> handleExtractedText(text.trim()));
+                }
+            } catch (Exception e) {
+                String errMsg = S.t(this, "خطا در خواندن متن از تصویر:\n", "Error reading text from image:\n") + e.toString();
+                runOnUiThread(() -> {
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle(S.t(this, "خطا", "Error"))
+                            .setMessage(errMsg)
+                            .setPositiveButton(S.t(this, "باشه", "OK"), null)
+                            .show();
+                });
             }
-
-            com.google.mlkit.vision.common.InputImage image = com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0);
-            com.google.mlkit.vision.text.TextRecognizer recognizer = com.google.mlkit.vision.text.TextRecognition.getClient(
-                    com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
-
-            recognizer.process(image)
-                    .addOnSuccessListener(visionText -> {
-                        String text = visionText.getText();
-                        if (text == null || text.trim().isEmpty()) {
-                            toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image"));
-                        } else {
-                            handleExtractedText(text.trim());
-                        }
-                        bitmap.recycle();
-                    })
-                    .addOnFailureListener(e -> {
-                        String errMsg = S.t(this, "خطا در خواندن متن از تصویر:\n", "Error reading text from image:\n") + e.toString();
-                        new android.app.AlertDialog.Builder(this)
-                                .setTitle(S.t(this, "خطا", "Error"))
-                                .setMessage(errMsg)
-                                .setPositiveButton(S.t(this, "باشه", "OK"), null)
-                                .show();
-                        bitmap.recycle();
-                    });
-        } catch (Exception e) {
-            toast(S.t(this, "خطا در پردازش تصویر: ", "Error processing image: ") + e.getMessage());
-        }
+        }).start();
     }
 
     private void showUrlDialog() {
@@ -583,7 +597,8 @@ public class MainActivity extends Activity {
 
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady;
-    private boolean mlkitInitialized = false;
+    private com.googlecode.tesseract.android.TessBaseAPI tessApi;
+    private boolean tessInitialized = false;
 
     private boolean combo() {
         return "combo".equals(S.prefs(this).getString("speech", "combo"));
@@ -593,17 +608,50 @@ public class MainActivity extends Activity {
         tts = new android.speech.tts.TextToSpeech(this, status ->
                 ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS);
         
-        // Eager init ML Kit Text Recognizer to avoid delay on first use
+        // Eager init Tesseract to avoid delay on first use
         new Thread(() -> {
             try {
-                com.google.mlkit.vision.text.TextRecognizer recognizer = 
-                    com.google.mlkit.vision.text.TextRecognition.getClient(
-                        com.google.mlkit.vision.text.latin.TextRecognizerOptions.DEFAULT_OPTIONS);
-                mlkitInitialized = true;
+                initTesseract();
             } catch (Exception e) {
                 // Ignore init errors
             }
         }).start();
+    }
+
+    private void initTesseract() {
+        if (tessInitialized) return;
+        try {
+            String dataPath = getFilesDir().getAbsolutePath();
+            File tessDataDir = new File(dataPath, "tessdata");
+            if (!tessDataDir.exists()) {
+                tessDataDir.mkdirs();
+                // Copy tessdata from assets
+                copyAssetDir("tessdata", tessDataDir.getAbsolutePath());
+            }
+            tessApi = new com.googlecode.tesseract.android.TessBaseAPI();
+            tessApi.init(dataPath, "fas"); // fas = Farsi/Persian
+            tessInitialized = true;
+        } catch (Exception e) {
+            // Tesseract init failed, will retry on demand
+        }
+    }
+
+    private void copyAssetDir(String assetDir, String targetDir) throws java.io.IOException {
+        String[] files = getAssets().list(assetDir);
+        for (String file : files) {
+            String assetPath = assetDir + "/" + file;
+            String targetPath = targetDir + "/" + file;
+            java.io.InputStream in = getAssets().open(assetPath);
+            java.io.File outFile = new java.io.File(targetPath);
+            java.io.FileOutputStream out = new java.io.FileOutputStream(outFile);
+            byte[] buffer = new byte[1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            in.close();
+            out.close();
+        }
     }
 
     private boolean speakTts(String text) {
@@ -624,10 +672,15 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    @Override
     protected void onDestroy() {
         if (tts != null) {
             tts.stop();
             tts.shutdown();
+        }
+        if (tessApi != null) {
+            tessApi.end();
+            tessApi = null;
         }
         super.onDestroy();
     }
@@ -956,7 +1009,7 @@ public class MainActivity extends Activity {
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.addView(box);
         new AlertDialog.Builder(this)
-                .setTitle(S.t(this, "فقط خواندن", "Read only"))
+                .setTitle(S.t(this, "خواندن", "Read"))
                 .setView(sv)
                 .setPositiveButton(S.t(this, "بستن", "Close"), (d, w) -> {
                     if (tts != null) tts.stop();
@@ -972,7 +1025,7 @@ public class MainActivity extends Activity {
         setTitle(name);
         titleView.setText(name);
         btnMenu.setText(S.t(this, "منو", "Menu"));
-        btnReadMode.setText(S.t(this, "فقط خواندن", "Read only"));
+        btnReadMode.setText(S.t(this, "خواندن", "Read"));
         editor.setHint(S.t(this, "متن را اینجا بنویسید", "Type your text here"));
 
         btnSave.setText(S.t(this, "ذخیره", "Save"));
@@ -1002,7 +1055,32 @@ public class MainActivity extends Activity {
     }
 
     private void updateLabel() {
-        // removed: cursor info now shown in read mode dialog
+        int pos = cursor();
+        int len = editor.length();
+        
+        // Previous character
+        if (pos > 0) {
+            char prev = editor.getText().charAt(pos - 1);
+            lblPrevChar.setText(S.t(this, "قبلی: ", "Prev: ") + charName(prev));
+        } else {
+            lblPrevChar.setText(S.t(this, "قبلی: -", "Prev: -"));
+        }
+        
+        // Current character
+        if (pos < len) {
+            char curr = editor.getText().charAt(pos);
+            lblCurrChar.setText(S.t(this, "فعلی: ", "Curr: ") + charName(curr));
+        } else {
+            lblCurrChar.setText(S.t(this, "فعلی: -", "Curr: -"));
+        }
+        
+        // Next character
+        if (pos < len - 1) {
+            char next = editor.getText().charAt(pos + 1);
+            lblNextChar.setText(S.t(this, "بعدی: ", "Next: ") + charName(next));
+        } else {
+            lblNextChar.setText(S.t(this, "بعدی: -", "Next: -"));
+        }
     }
 
     @Override
