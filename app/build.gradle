@@ -42,7 +42,7 @@ android {
 
 dependencies {
     // Tesseract for OCR (supports Persian/Arabic and 120+ languages)
-    implementation 'com.googlecode.tesseract-ocr-android:library:3.0.6'
+    implementation 'com.rmtheis:tess-two:9.1.0'
     
     // PDFBox for Android
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
