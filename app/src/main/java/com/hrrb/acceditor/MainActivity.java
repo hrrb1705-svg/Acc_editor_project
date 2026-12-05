@@ -672,7 +672,6 @@ public class MainActivity extends Activity {
     }
 
     @Override
-    @Override
     protected void onDestroy() {
         if (tts != null) {
             tts.stop();
@@ -1157,6 +1156,22 @@ public class MainActivity extends Activity {
             return S.t(this, "نیم‌فاصله", "Zero width non joiner");
         }
         return new String(Character.toChars(cp));
+    }
+
+    private String charName(char c) {
+        if (c == ' ' || c == 0x00A0) {
+            return S.t(this, "فاصله", "Space");
+        }
+        if (c == '\n') {
+            return S.t(this, "خط جدید", "New line");
+        }
+        if (c == '\t') {
+            return S.t(this, "تب", "Tab");
+        }
+        if (c == 0x200C) {
+            return S.t(this, "نیم‌فاصله", "ZWNJ");
+        }
+        return String.valueOf(c);
     }
 
     /** While the text area is empty only Paste is active. */
