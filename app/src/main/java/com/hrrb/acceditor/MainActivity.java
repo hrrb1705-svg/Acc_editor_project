@@ -35,6 +35,7 @@ import android.widget.TextView;
 import java.net.URLConnection;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
+import com.googlecode.tesseract.android.TessBaseAPI;
 
 public class MainActivity extends Activity {
 
@@ -597,7 +598,7 @@ public class MainActivity extends Activity {
 
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady;
-    private com.googlecode.tesseract.android.TessBaseAPI tessApi;
+    private TessBaseAPI tessApi;
     private boolean tessInitialized = false;
 
     private boolean combo() {
@@ -628,7 +629,7 @@ public class MainActivity extends Activity {
                 // Copy tessdata from assets
                 copyAssetDir("tessdata", tessDataDir.getAbsolutePath());
             }
-            tessApi = new com.googlecode.tesseract.android.TessBaseAPI();
+            tessApi = new TessBaseAPI();
             tessApi.init(dataPath, "fas"); // fas = Farsi/Persian
             tessInitialized = true;
         } catch (Exception e) {
