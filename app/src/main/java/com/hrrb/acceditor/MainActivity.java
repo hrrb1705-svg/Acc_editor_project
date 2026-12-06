@@ -73,11 +73,27 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private Runnable pendingAnnounce;
 
+    private void log(String msg) {
+        try {
+            File logFile = new File(getExternalFilesDir(null), "debug_log.txt");
+            FileOutputStream fos = new FileOutputStream(logFile, true);
+            String timestamp = new SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(new Date());
+            String line = timestamp + " " + msg + "\n";
+            fos.write(line.getBytes());
+            fos.close();
+        } catch (Exception e) {
+            // Ignore logging errors
+        }
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        log("[1] onCreate started");
         setContentView(R.layout.activity_main);
+        log("[2] setContentView done");
 
+        log("[3] findViewById starting");
         root = findViewById(R.id.root);
         titleView = findViewById(R.id.titleView);
         editor = findViewById(R.id.editor);
@@ -101,13 +117,17 @@ public class MainActivity extends Activity {
         lblPrevChar = findViewById(R.id.lblPrevChar);
         lblCurrChar = findViewById(R.id.lblCurrChar);
         lblNextChar = findViewById(R.id.lblNextChar);
+        log("[4] findViewById done");
 
+        log("[5] Setting accessibility");
         if (Build.VERSION.SDK_INT >= 28) {
             titleView.setAccessibilityHeading(true);
         }
 
+        log("[6] Setting listeners");
         editor.setSelectionListener((start, end) -> updateLabel());
 
+        log("[7] Setting click listeners");
         btnMenu.setOnClickListener(v -> showMenu());
         btnReadMode.setOnClickListener(v -> showReadMode());
 
@@ -128,7 +148,9 @@ public class MainActivity extends Activity {
         btnPrevChar.setOnClickListener(v -> moveTo(prevCharPos(cursor()), false, KIND_CHAR));
         btnNextChar.setOnClickListener(v -> moveTo(nextCharPos(cursor()), true, KIND_CHAR));
         btnNextWord.setOnClickListener(v -> moveTo(nextWordPos(cursor()), true, KIND_WORD));
+        log("[8] Click listeners done");
 
+        log("[9] Adding text watcher");
         editor.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -144,15 +166,25 @@ public class MainActivity extends Activity {
             }
         });
 
+        log("[10] Calling applyLanguage");
         applyLanguage();
+        log("[11] Calling updateButtons");
         updateButtons();
+        log("[12] Calling updateLabel");
         updateLabel();
 
+        log("[13] Initializing PDFBox");
         // Initialize PDFBox
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
+        log("[14] PDFBox initialized");
 
+        log("[15] Calling initTts");
         initTts();
+        log("[16] initTts done");
+        
+        log("[17] Calling handleViewIntent");
         handleViewIntent(getIntent());
+        log("[18] onCreate completed");
     }
 
     @Override
@@ -609,14 +641,14 @@ public class MainActivity extends Activity {
         tts = new android.speech.tts.TextToSpeech(this, status ->
                 ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS);
         
-        // Eager init Tesseract to avoid delay on first use
-        new Thread(() -> {
-            try {
-                initTesseract();
-            } catch (Exception e) {
-                // Ignore init errors
-            }
-        }).start();
+        // Tesseract initialization disabled temporarily for debugging
+        // new Thread(() -> {
+        //     try {
+        //         initTesseract();
+        //     } catch (Exception e) {
+        //         // Ignore init errors
+        //     }
+        // }).start();
     }
 
     private void initTesseract() {
