@@ -35,7 +35,14 @@ import android.widget.TextView;
 import java.net.URLConnection;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
-import com.googlecode.tesseract.android.TessBaseAPI;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import com.google.android.gms.tasks.Task;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 public class MainActivity extends Activity {
 
@@ -307,37 +314,47 @@ public class MainActivity extends Activity {
     }
 
     private void extractTextFromImage(byte[] data) {
+        log("[OCR-3] extractTextFromImage started");
         new Thread(() -> {
             try {
-                android.graphics.Bitmap bitmap = android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length);
+                log("[OCR-4] Decoding bitmap");
+                Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
                 if (bitmap == null) {
+                    log("[OCR-ERROR] Invalid bitmap");
                     runOnUiThread(() -> toast(S.t(this, "تصویر نامعتبر است", "Invalid image")));
                     return;
                 }
 
-                // Initialize Tesseract if not already done
-                if (!tessInitialized) {
-                    initTesseract();
-                }
-
-                if (tessApi == null) {
-                    runOnUiThread(() -> toast(S.t(this, "Tesseract راه‌اندازی نشد", "Tesseract initialization failed")));
-                    bitmap.recycle();
-                    return;
-                }
-
-                // Set bitmap and recognize text
-                tessApi.setImage(bitmap);
-                String text = tessApi.getUTF8Text();
-                tessApi.clear();
-                bitmap.recycle();
-
-                if (text == null || text.trim().isEmpty()) {
-                    runOnUiThread(() -> toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image")));
-                } else {
-                    runOnUiThread(() -> handleExtractedText(text.trim()));
-                }
+                log("[OCR-5] Creating InputImage");
+                InputImage image = InputImage.fromBitmap(bitmap, 0);
+                
+                log("[OCR-6] Starting text recognition");
+                Task<Text> result = textRecognizer.process(image)
+                    .addOnSuccessListener(visionText -> {
+                        log("[OCR-7] Recognition successful");
+                        String text = visionText.getText();
+                        bitmap.recycle();
+                        
+                        if (text == null || text.trim().isEmpty()) {
+                            log("[OCR-8] No text found");
+                            toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image"));
+                        } else {
+                            log("[OCR-9] Text extracted: " + text.length() + " chars");
+                            handleExtractedText(text.trim());
+                        }
+                    })
+                    .addOnFailureListener(e -> {
+                        log("[OCR-ERROR] Recognition failed: " + e.getMessage());
+                        bitmap.recycle();
+                        String errMsg = S.t(this, "خطا در خواندن متن از تصویر:\n", "Error reading text from image:\n") + e.toString();
+                        new android.app.AlertDialog.Builder(this)
+                                .setTitle(S.t(this, "خطا", "Error"))
+                                .setMessage(errMsg)
+                                .setPositiveButton(S.t(this, "باشه", "OK"), null)
+                                .show();
+                    });
             } catch (Exception e) {
+                log("[OCR-CATCH] Exception: " + e.getMessage());
                 String errMsg = S.t(this, "خطا در خواندن متن از تصویر:\n", "Error reading text from image:\n") + e.toString();
                 runOnUiThread(() -> {
                     new android.app.AlertDialog.Builder(this)
@@ -630,8 +647,7 @@ public class MainActivity extends Activity {
 
     private android.speech.tts.TextToSpeech tts;
     private boolean ttsReady;
-    private TessBaseAPI tessApi;
-    private boolean tessInitialized = false;
+    private TextRecognizer textRecognizer;
 
     private boolean combo() {
         return "combo".equals(S.prefs(this).getString("speech", "combo"));
@@ -643,70 +659,12 @@ public class MainActivity extends Activity {
                 ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS);
         log("[TTS-2] TTS object created");
         
-        // Start Tesseract initialization in background
-        log("[TTS-3] Starting Tesseract thread");
-        new Thread(() -> {
-            try {
-                log("[TESS-1] Tesseract thread started");
-                initTesseract();
-                log("[TESS-2] initTesseract completed");
-            } catch (Exception e) {
-                log("[TESS-ERROR] " + e.getClass().getName() + ": " + e.getMessage());
-            }
-        }).start();
+        // Initialize ML Kit Text Recognizer
+        log("[OCR-1] Initializing ML Kit Text Recognizer");
+        textRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+        log("[OCR-2] Text Recognizer initialized");
+        
         log("[TTS-4] initTts completed");
-    }
-
-    private void initTesseract() {
-        log("[TESS-3] initTesseract method entered");
-        if (tessInitialized) {
-            log("[TESS-4] Already initialized, returning");
-            return;
-        }
-        try {
-            log("[TESS-5] Getting data path");
-            String dataPath = getFilesDir().getAbsolutePath();
-            log("[TESS-6] dataPath: " + dataPath);
-            File tessDataDir = new File(dataPath, "tessdata");
-            if (!tessDataDir.exists()) {
-                log("[TESS-7] Creating tessdata directory");
-                tessDataDir.mkdirs();
-                log("[TESS-8] Copying assets");
-                // Copy tessdata from assets
-                copyAssetDir("tessdata", tessDataDir.getAbsolutePath());
-                log("[TESS-9] Assets copied");
-            } else {
-                log("[TESS-7] tessdata directory exists");
-            }
-            log("[TESS-10] Creating TessBaseAPI");
-            tessApi = new TessBaseAPI();
-            log("[TESS-11] Calling tessApi.init");
-            tessApi.init(dataPath, "fas"); // fas = Farsi/Persian
-            log("[TESS-12] tessApi.init completed");
-            tessInitialized = true;
-            log("[TESS-13] Tesseract fully initialized");
-        } catch (Exception e) {
-            log("[TESS-CATCH] Exception: " + e.getClass().getName() + ": " + e.getMessage());
-            // Tesseract init failed, will retry on demand
-        }
-    }
-
-    private void copyAssetDir(String assetDir, String targetDir) throws java.io.IOException {
-        String[] files = getAssets().list(assetDir);
-        for (String file : files) {
-            String assetPath = assetDir + "/" + file;
-            String targetPath = targetDir + "/" + file;
-            java.io.InputStream in = getAssets().open(assetPath);
-            java.io.File outFile = new java.io.File(targetPath);
-            java.io.FileOutputStream out = new java.io.FileOutputStream(outFile);
-            byte[] buffer = new byte[1024];
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                out.write(buffer, 0, read);
-            }
-            in.close();
-            out.close();
-        }
     }
 
     private boolean speakTts(String text) {
@@ -732,9 +690,8 @@ public class MainActivity extends Activity {
             tts.stop();
             tts.shutdown();
         }
-        if (tessApi != null) {
-            tessApi.end();
-            tessApi = null;
+        if (textRecognizer != null) {
+            textRecognizer.close();
         }
         super.onDestroy();
     }

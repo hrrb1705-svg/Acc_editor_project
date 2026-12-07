@@ -41,8 +41,8 @@ android {
 }
 
 dependencies {
-    // Tesseract for OCR (supports Persian/Arabic and 120+ languages)
-    implementation 'com.rmtheis:tess-two:9.1.0'
+    // ML Kit Text Recognition for OCR (supports Persian/Arabic)
+    implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.0'
     
     // PDFBox for Android
     implementation 'com.tom-roush:pdfbox-android:2.0.27.0'
