@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
 
     private void log(String msg) {
         try {
-            File logFile = new File(getExternalFilesDir(null), "debug_log.txt");
+            File logFile = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "acceditor_debug.txt");
             FileOutputStream fos = new FileOutputStream(logFile, true);
             String timestamp = new SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(new Date());
             String line = timestamp + " " + msg + "\n";
@@ -638,33 +638,55 @@ public class MainActivity extends Activity {
     }
 
     private void initTts() {
+        log("[TTS-1] initTts started");
         tts = new android.speech.tts.TextToSpeech(this, status ->
                 ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS);
+        log("[TTS-2] TTS object created");
         
-        // Tesseract initialization disabled temporarily for debugging
-        // new Thread(() -> {
-        //     try {
-        //         initTesseract();
-        //     } catch (Exception e) {
-        //         // Ignore init errors
-        //     }
-        // }).start();
+        // Start Tesseract initialization in background
+        log("[TTS-3] Starting Tesseract thread");
+        new Thread(() -> {
+            try {
+                log("[TESS-1] Tesseract thread started");
+                initTesseract();
+                log("[TESS-2] initTesseract completed");
+            } catch (Exception e) {
+                log("[TESS-ERROR] " + e.getClass().getName() + ": " + e.getMessage());
+            }
+        }).start();
+        log("[TTS-4] initTts completed");
     }
 
     private void initTesseract() {
-        if (tessInitialized) return;
+        log("[TESS-3] initTesseract method entered");
+        if (tessInitialized) {
+            log("[TESS-4] Already initialized, returning");
+            return;
+        }
         try {
+            log("[TESS-5] Getting data path");
             String dataPath = getFilesDir().getAbsolutePath();
+            log("[TESS-6] dataPath: " + dataPath);
             File tessDataDir = new File(dataPath, "tessdata");
             if (!tessDataDir.exists()) {
+                log("[TESS-7] Creating tessdata directory");
                 tessDataDir.mkdirs();
+                log("[TESS-8] Copying assets");
                 // Copy tessdata from assets
                 copyAssetDir("tessdata", tessDataDir.getAbsolutePath());
+                log("[TESS-9] Assets copied");
+            } else {
+                log("[TESS-7] tessdata directory exists");
             }
+            log("[TESS-10] Creating TessBaseAPI");
             tessApi = new TessBaseAPI();
+            log("[TESS-11] Calling tessApi.init");
             tessApi.init(dataPath, "fas"); // fas = Farsi/Persian
+            log("[TESS-12] tessApi.init completed");
             tessInitialized = true;
+            log("[TESS-13] Tesseract fully initialized");
         } catch (Exception e) {
+            log("[TESS-CATCH] Exception: " + e.getClass().getName() + ": " + e.getMessage());
             // Tesseract init failed, will retry on demand
         }
     }
