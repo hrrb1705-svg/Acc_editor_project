@@ -333,17 +333,18 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                log("[OCR-7] Setting bitmap to Tesseract");
-                tessApi.setImage(bitmap);
-                
-                // Use PSM 6 (uniform block of text) for better structured text recognition
-                tessApi.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK);
-                
-                log("[OCR-8] Getting text");
-                String text = tessApi.getUTF8Text();
-                log("[OCR-9] Clearing Tesseract");
-                tessApi.clear();
+                log("[OCR-7] Preprocessing image for better OCR");
+                Bitmap processed = preprocessForTableOCR(bitmap);
                 bitmap.recycle();
+                
+                log("[OCR-8] Setting bitmap to Tesseract");
+                tessApi.setImage(processed);
+                
+                log("[OCR-9] Getting text");
+                String text = tessApi.getUTF8Text();
+                log("[OCR-10] Clearing Tesseract");
+                tessApi.clear();
+                processed.recycle();
                 log("[OCR-10] Text length: " + (text != null ? text.length() : 0));
 
                 if (text == null || text.trim().isEmpty()) {
@@ -672,6 +673,133 @@ public class MainActivity extends Activity {
             }
         }).start();
         log("[TTS-4] initTts completed");
+    }
+
+    // Advanced preprocessing for table OCR: scale up, remove table lines, enhance contrast
+    private Bitmap preprocessForTableOCR(Bitmap original) {
+        try {
+            int width = original.getWidth();
+            int height = original.getHeight();
+            
+            log("[PREPROCESS-1] Original size: " + width + "x" + height);
+            
+            // Step 1: Scale up 2x for better OCR accuracy
+            int newWidth = width * 2;
+            int newHeight = height * 2;
+            Bitmap scaled = Bitmap.createScaledBitmap(original, newWidth, newHeight, true);
+            log("[PREPROCESS-2] Scaled to: " + newWidth + "x" + newHeight);
+            
+            // Step 2: Convert to grayscale
+            Bitmap grayscale = Bitmap.createBitmap(newWidth, newHeight, Bitmap.Config.ARGB_8888);
+            android.graphics.Canvas canvas = new android.graphics.Canvas(grayscale);
+            android.graphics.ColorMatrix colorMatrix = new android.graphics.ColorMatrix();
+            colorMatrix.setSaturation(0);
+            android.graphics.Paint paint = new android.graphics.Paint();
+            paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(colorMatrix));
+            canvas.drawBitmap(scaled, 0, 0, paint);
+            scaled.recycle();
+            log("[PREPROCESS-3] Converted to grayscale");
+            
+            // Step 3: Remove horizontal and vertical lines (table borders)
+            int[] pixels = new int[newWidth * newHeight];
+            grayscale.getPixels(pixels, 0, newWidth, 0, 0, newWidth, newHeight);
+            
+            // Detect and remove horizontal lines
+            for (int y = 0; y < newHeight; y++) {
+                int blackCount = 0;
+                for (int x = 0; x < newWidth; x++) {
+                    int pixel = pixels[y * newWidth + x];
+                    int gray = (pixel >> 16) & 0xff;
+                    if (gray < 100) blackCount++; // Dark pixel
+                }
+                // If more than 70% of row is dark, it's likely a horizontal line
+                if (blackCount > newWidth * 0.7) {
+                    for (int x = 0; x < newWidth; x++) {
+                        pixels[y * newWidth + x] = 0xFFFFFFFF; // Make it white
+                    }
+                }
+            }
+            
+            // Detect and remove vertical lines
+            for (int x = 0; x < newWidth; x++) {
+                int blackCount = 0;
+                for (int y = 0; y < newHeight; y++) {
+                    int pixel = pixels[y * newWidth + x];
+                    int gray = (pixel >> 16) & 0xff;
+                    if (gray < 100) blackCount++;
+                }
+                // If more than 70% of column is dark, it's likely a vertical line
+                if (blackCount > newHeight * 0.7) {
+                    for (int y = 0; y < newHeight; y++) {
+                        pixels[y * newWidth + x] = 0xFFFFFFFF; // Make it white
+                    }
+                }
+            }
+            log("[PREPROCESS-4] Removed table lines");
+            
+            // Step 4: Apply adaptive threshold for better contrast
+            int threshold = calculateOtsuThreshold(pixels);
+            log("[PREPROCESS-5] Calculated threshold: " + threshold);
+            
+            for (int i = 0; i < pixels.length; i++) {
+                int gray = (pixels[i] >> 16) & 0xff;
+                pixels[i] = gray < threshold ? 0xFF000000 : 0xFFFFFFFF;
+            }
+            
+            grayscale.setPixels(pixels, 0, newWidth, 0, 0, newWidth, newHeight);
+            log("[PREPROCESS-6] Preprocessing complete");
+            
+            return grayscale;
+        } catch (Exception e) {
+            log("[PREPROCESS-ERROR] " + e.getMessage());
+            // Return scaled version at minimum if preprocessing fails
+            try {
+                return Bitmap.createScaledBitmap(original, original.getWidth() * 2, original.getHeight() * 2, true);
+            } catch (Exception e2) {
+                return original.copy(Bitmap.Config.ARGB_8888, true);
+            }
+        }
+    }
+    
+    // Calculate optimal threshold using Otsu's method
+    private int calculateOtsuThreshold(int[] pixels) {
+        int[] histogram = new int[256];
+        for (int pixel : pixels) {
+            int gray = (pixel >> 16) & 0xff;
+            histogram[gray]++;
+        }
+        
+        int total = pixels.length;
+        float sum = 0;
+        for (int i = 0; i < 256; i++) {
+            sum += i * histogram[i];
+        }
+        
+        float sumB = 0;
+        int wB = 0;
+        int wF = 0;
+        float maxVariance = 0;
+        int threshold = 0;
+        
+        for (int i = 0; i < 256; i++) {
+            wB += histogram[i];
+            if (wB == 0) continue;
+            
+            wF = total - wB;
+            if (wF == 0) break;
+            
+            sumB += i * histogram[i];
+            float mB = sumB / wB;
+            float mF = (sum - sumB) / wF;
+            float variance = wB * wF * (mB - mF) * (mB - mF);
+            
+            if (variance > maxVariance) {
+                maxVariance = variance;
+                threshold = i;
+            }
+        }
+        
+        return threshold;
     }
 
     private void initTesseract() {
