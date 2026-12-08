@@ -333,21 +333,20 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                log("[OCR-7] Preprocessing image");
-                Bitmap processed = preprocessImageForOCR(bitmap);
-                bitmap.recycle();
+                log("[OCR-7] Setting bitmap to Tesseract");
+                tessApi.setImage(bitmap);
                 
-                log("[OCR-8] Setting bitmap to Tesseract");
-                tessApi.setImage(processed);
+                // Use PSM 11 (sparse text) for better table/structured text recognition
+                tessApi.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
                 
-                // Set Page Segmentation Mode for better table recognition
-                tessApi.setPageSegMode(TessBaseAPI.PageSegMode.PSM_AUTO);
+                // Preserve spaces and improve digit recognition
+                tessApi.setVariable(TessBaseAPI.VAR_PRESERVE_INTERWORD_SPACES, "1");
                 
-                log("[OCR-9] Getting text");
+                log("[OCR-8] Getting text");
                 String text = tessApi.getUTF8Text();
-                log("[OCR-10] Clearing Tesseract");
+                log("[OCR-9] Clearing Tesseract");
                 tessApi.clear();
-                processed.recycle();
+                bitmap.recycle();
                 log("[OCR-10] Text length: " + (text != null ? text.length() : 0));
 
                 if (text == null || text.trim().isEmpty()) {
@@ -676,55 +675,6 @@ public class MainActivity extends Activity {
             }
         }).start();
         log("[TTS-4] initTts completed");
-    }
-
-    // Preprocess image for better OCR accuracy
-    private Bitmap preprocessImageForOCR(Bitmap original) {
-        try {
-            int width = original.getWidth();
-            int height = original.getHeight();
-            
-            // Create mutable bitmap for processing
-            Bitmap processed = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            android.graphics.Canvas canvas = new android.graphics.Canvas(processed);
-            
-            // Convert to grayscale and increase contrast
-            android.graphics.ColorMatrix colorMatrix = new android.graphics.ColorMatrix();
-            colorMatrix.setSaturation(0); // Grayscale
-            
-            // Increase contrast
-            float contrast = 2.0f;
-            float translate = (1.0f - contrast) / 2.0f * 255.f;
-            float scale = contrast;
-            float[] contrastMatrix = {
-                scale, 0, 0, 0, translate,
-                0, scale, 0, 0, translate,
-                0, 0, scale, 0, translate,
-                0, 0, 0, 1, 0
-            };
-            colorMatrix.postConcat(new android.graphics.ColorMatrix(contrastMatrix));
-            
-            android.graphics.Paint paint = new android.graphics.Paint();
-            paint.setColorFilter(new android.graphics.ColorMatrixColorFilter(colorMatrix));
-            canvas.drawBitmap(original, 0, 0, paint);
-            
-            // Apply threshold to make it binary (black and white)
-            int[] pixels = new int[width * height];
-            processed.getPixels(pixels, 0, width, 0, 0, width, height);
-            
-            int threshold = 128;
-            for (int i = 0; i < pixels.length; i++) {
-                int gray = (pixels[i] >> 16) & 0xff; // Red channel (grayscale)
-                pixels[i] = gray < threshold ? 0xFF000000 : 0xFFFFFFFF; // Black or white
-            }
-            
-            processed.setPixels(pixels, 0, width, 0, 0, width, height);
-            return processed;
-        } catch (Exception e) {
-            log("[PREPROCESS-ERROR] " + e.getMessage());
-            // Return original if preprocessing fails
-            return original.copy(Bitmap.Config.ARGB_8888, true);
-        }
     }
 
     private void initTesseract() {
