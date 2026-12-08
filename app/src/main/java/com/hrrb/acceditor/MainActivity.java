@@ -753,7 +753,7 @@ public class MainActivity extends Activity {
             tts.shutdown();
         }
         if (tessApi != null) {
-            tessApi.end();
+            tessApi.recycle();
             tessApi = null;
         }
         super.onDestroy();
