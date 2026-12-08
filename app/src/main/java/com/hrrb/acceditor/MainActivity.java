@@ -333,25 +333,21 @@ public class MainActivity extends Activity {
                     return;
                 }
 
-                log("[OCR-7] Preprocessing image for better OCR");
-                Bitmap processed = preprocessForTableOCR(bitmap);
-                bitmap.recycle();
+                log("[OCR-7] Setting bitmap to Tesseract");
+                tessApi.setImage(bitmap);
                 
-                log("[OCR-8] Setting bitmap to Tesseract");
-                tessApi.setImage(processed);
-                
-                log("[OCR-9] Getting text");
+                log("[OCR-8] Getting text");
                 String text = tessApi.getUTF8Text();
-                log("[OCR-10] Clearing Tesseract");
+                log("[OCR-9] Clearing Tesseract");
                 tessApi.clear();
-                processed.recycle();
+                bitmap.recycle();
                 log("[OCR-10] Text length: " + (text != null ? text.length() : 0));
 
                 if (text == null || text.trim().isEmpty()) {
-                    log("[OCR-11] No text found");
+                    log("[OCR-11] No text extracted");
                     runOnUiThread(() -> toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image")));
                 } else {
-                    log("[OCR-12] Text extracted successfully");
+                    log("[OCR-11] Text extracted successfully");
                     runOnUiThread(() -> handleExtractedText(text.trim()));
                 }
             } catch (Exception e) {
@@ -673,105 +669,6 @@ public class MainActivity extends Activity {
             }
         }).start();
         log("[TTS-4] initTts completed");
-    }
-
-    // Advanced preprocessing for table OCR: scale up, remove table lines, enhance contrast
-    private Bitmap preprocessForTableOCR(Bitmap original) {
-        Bitmap result = null;
-        try {
-            int width = original.getWidth();
-            int height = original.getHeight();
-            
-            log("[PREPROCESS-1] Original size: " + width + "x" + height);
-            
-            // Step 1: Scale up 2x for better OCR accuracy
-            int newWidth = width * 2;
-            int newHeight = height * 2;
-            result = Bitmap.createScaledBitmap(original, newWidth, newHeight, true);
-            log("[PREPROCESS-2] Scaled to: " + newWidth + "x" + newHeight);
-            
-            // Step 2: Convert to grayscale and process pixels
-            int[] pixels = new int[newWidth * newHeight];
-            result.getPixels(pixels, 0, newWidth, 0, 0, newWidth, newHeight);
-            log("[PREPROCESS-3] Got pixels array");
-            
-            // Convert to grayscale and collect gray values
-            int[] grayPixels = new int[pixels.length];
-            for (int i = 0; i < pixels.length; i++) {
-                int pixel = pixels[i];
-                int r = (pixel >> 16) & 0xff;
-                int g = (pixel >> 8) & 0xff;
-                int b = pixel & 0xff;
-                int gray = (r + g + b) / 3;
-                grayPixels[i] = gray;
-            }
-            log("[PREPROCESS-4] Converted to grayscale");
-            
-            // Step 3: Remove horizontal lines (table borders)
-            int linesRemoved = 0;
-            for (int y = 0; y < newHeight; y++) {
-                int darkCount = 0;
-                for (int x = 0; x < newWidth; x++) {
-                    if (grayPixels[y * newWidth + x] < 128) darkCount++;
-                }
-                // If more than 60% of row is dark, it's likely a line
-                if (darkCount > newWidth * 0.6) {
-                    for (int x = 0; x < newWidth; x++) {
-                        grayPixels[y * newWidth + x] = 255; // White
-                    }
-                    linesRemoved++;
-                }
-            }
-            log("[PREPROCESS-5] Removed " + linesRemoved + " horizontal lines");
-            
-            // Step 4: Remove vertical lines
-            linesRemoved = 0;
-            for (int x = 0; x < newWidth; x++) {
-                int darkCount = 0;
-                for (int y = 0; y < newHeight; y++) {
-                    if (grayPixels[y * newWidth + x] < 128) darkCount++;
-                }
-                // If more than 60% of column is dark, it's likely a line
-                if (darkCount > newHeight * 0.6) {
-                    for (int y = 0; y < newHeight; y++) {
-                        grayPixels[y * newWidth + x] = 255; // White
-                    }
-                    linesRemoved++;
-                }
-            }
-            log("[PREPROCESS-6] Removed " + linesRemoved + " vertical lines");
-            
-            // Step 5: Apply threshold for better contrast
-            int threshold = 128; // Simple fixed threshold
-            for (int i = 0; i < grayPixels.length; i++) {
-                int gray = grayPixels[i];
-                int bw = gray < threshold ? 0 : 255;
-                pixels[i] = 0xFF000000 | (bw << 16) | (bw << 8) | bw;
-            }
-            log("[PREPROCESS-7] Applied threshold");
-            
-            // Set processed pixels back
-            result.setPixels(pixels, 0, newWidth, 0, 0, newWidth, newHeight);
-            log("[PREPROCESS-8] Preprocessing complete successfully");
-            
-            return result;
-            
-        } catch (OutOfMemoryError e) {
-            log("[PREPROCESS-ERROR] Out of memory: " + e.getMessage());
-            if (result != null) result.recycle();
-            // Return scaled version only
-            try {
-                return Bitmap.createScaledBitmap(original, original.getWidth() * 2, original.getHeight() * 2, true);
-            } catch (Exception e2) {
-                log("[PREPROCESS-ERROR] Scale fallback failed: " + e2.getMessage());
-                return original.copy(Bitmap.Config.ARGB_8888, true);
-            }
-        } catch (Exception e) {
-            log("[PREPROCESS-ERROR] Exception: " + e.getClass().getName() + ": " + e.getMessage());
-            if (result != null) result.recycle();
-            // Return original
-            return original.copy(Bitmap.Config.ARGB_8888, true);
-        }
     }
 
     private void initTesseract() {
