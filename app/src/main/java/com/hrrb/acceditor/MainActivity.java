@@ -336,11 +336,8 @@ public class MainActivity extends Activity {
                 log("[OCR-7] Setting bitmap to Tesseract");
                 tessApi.setImage(bitmap);
                 
-                // Use PSM 11 (sparse text) for better table/structured text recognition
-                tessApi.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SPARSE_TEXT);
-                
-                // Preserve spaces and improve digit recognition
-                tessApi.setVariable(TessBaseAPI.VAR_PRESERVE_INTERWORD_SPACES, "1");
+                // Use PSM 6 (uniform block of text) for better structured text recognition
+                tessApi.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK);
                 
                 log("[OCR-8] Getting text");
                 String text = tessApi.getUTF8Text();
