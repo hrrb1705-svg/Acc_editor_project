@@ -91,11 +91,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        log("[1] onCreate started");
         setContentView(R.layout.activity_main);
-        log("[2] setContentView done");
 
-        log("[3] findViewById starting");
         root = findViewById(R.id.root);
         titleView = findViewById(R.id.titleView);
         editor = findViewById(R.id.editor);
@@ -119,17 +116,13 @@ public class MainActivity extends Activity {
         lblPrevChar = findViewById(R.id.lblPrevChar);
         lblCurrChar = findViewById(R.id.lblCurrChar);
         lblNextChar = findViewById(R.id.lblNextChar);
-        log("[4] findViewById done");
 
-        log("[5] Setting accessibility");
         if (Build.VERSION.SDK_INT >= 28) {
             titleView.setAccessibilityHeading(true);
         }
 
-        log("[6] Setting listeners");
         editor.setSelectionListener((start, end) -> updateLabel());
 
-        log("[7] Setting click listeners");
         btnMenu.setOnClickListener(v -> showMenu());
         btnReadMode.setOnClickListener(v -> showReadMode());
 
@@ -150,9 +143,7 @@ public class MainActivity extends Activity {
         btnPrevChar.setOnClickListener(v -> moveTo(prevCharPos(cursor()), false, KIND_CHAR));
         btnNextChar.setOnClickListener(v -> moveTo(nextCharPos(cursor()), true, KIND_CHAR));
         btnNextWord.setOnClickListener(v -> moveTo(nextWordPos(cursor()), true, KIND_WORD));
-        log("[8] Click listeners done");
 
-        log("[9] Adding text watcher");
         editor.addTextChangedListener(new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -168,25 +159,16 @@ public class MainActivity extends Activity {
             }
         });
 
-        log("[10] Calling applyLanguage");
         applyLanguage();
-        log("[11] Calling updateButtons");
         updateButtons();
-        log("[12] Calling updateLabel");
         updateLabel();
 
-        log("[13] Initializing PDFBox");
         // Initialize PDFBox
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
-        log("[14] PDFBox initialized");
 
-        log("[15] Calling initTts");
         initTts();
-        log("[16] initTts done");
         
-        log("[17] Calling handleViewIntent");
         handleViewIntent(getIntent());
-        log("[18] onCreate completed");
     }
 
     @Override
@@ -309,49 +291,36 @@ public class MainActivity extends Activity {
     }
 
     private void extractTextFromImage(byte[] data) {
-        log("[OCR-3] extractTextFromImage started");
         new Thread(() -> {
             try {
-                log("[OCR-4] Decoding bitmap");
                 Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
                 if (bitmap == null) {
-                    log("[OCR-ERROR] Invalid bitmap");
                     runOnUiThread(() -> toast(S.t(this, "تصویر نامعتبر است", "Invalid image")));
                     return;
                 }
 
-                log("[OCR-5] Checking Tesseract initialization");
                 if (!tessInitialized) {
-                    log("[OCR-6] Tesseract not initialized, initializing now");
                     initTesseract();
                 }
 
                 if (tessApi == null || !tessInitialized) {
-                    log("[OCR-ERROR] Tesseract initialization failed");
                     runOnUiThread(() -> toast(S.t(this, "OCR راه‌اندازی نشد", "OCR initialization failed")));
                     bitmap.recycle();
                     return;
                 }
 
-                log("[OCR-7] Setting bitmap to Tesseract");
                 tessApi.setImage(bitmap);
                 
-                log("[OCR-8] Getting text");
                 String text = tessApi.getUTF8Text();
-                log("[OCR-9] Clearing Tesseract");
                 tessApi.clear();
                 bitmap.recycle();
-                log("[OCR-10] Text length: " + (text != null ? text.length() : 0));
 
                 if (text == null || text.trim().isEmpty()) {
-                    log("[OCR-11] No text extracted");
                     runOnUiThread(() -> toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image")));
                 } else {
-                    log("[OCR-11] Text extracted successfully");
                     runOnUiThread(() -> handleExtractedText(text.trim()));
                 }
             } catch (Exception e) {
-                log("[OCR-CATCH] Exception: " + e.getMessage());
                 String errMsg = S.t(this, "خطا در خواندن متن از تصویر:\n", "Error reading text from image:\n") + e.toString();
                 runOnUiThread(() -> {
                     new android.app.AlertDialog.Builder(this)
@@ -652,65 +621,43 @@ public class MainActivity extends Activity {
     }
 
     private void initTts() {
-        log("[TTS-1] initTts started");
         tts = new android.speech.tts.TextToSpeech(this, status ->
                 ttsReady = status == android.speech.tts.TextToSpeech.SUCCESS);
-        log("[TTS-2] TTS object created");
         
         // Start Tesseract4Android initialization in background
-        log("[TTS-3] Starting Tesseract thread");
         new Thread(() -> {
             try {
-                log("[TESS-1] Tesseract thread started");
                 initTesseract();
-                log("[TESS-2] initTesseract completed");
             } catch (Exception e) {
-                log("[TESS-ERROR] " + e.getClass().getName() + ": " + e.getMessage());
             }
         }).start();
-        log("[TTS-4] initTts completed");
     }
 
     private void initTesseract() {
-        log("[TESS-3] initTesseract method entered");
         if (tessInitialized) {
-            log("[TESS-4] Already initialized, returning");
             return;
         }
         try {
-            log("[TESS-5] Getting data path");
             String dataPath = getFilesDir().getAbsolutePath();
-            log("[TESS-6] dataPath: " + dataPath);
             File tessDataDir = new File(dataPath, "tessdata");
             if (!tessDataDir.exists()) {
-                log("[TESS-7] Creating tessdata directory");
                 tessDataDir.mkdirs();
-                log("[TESS-8] Copying assets");
                 copyAssetDir("tessdata", tessDataDir.getAbsolutePath());
-                log("[TESS-9] Assets copied");
             } else {
-                log("[TESS-7] tessdata directory exists");
             }
-            log("[TESS-10] Creating TessBaseAPI");
             tessApi = new TessBaseAPI();
-            log("[TESS-11] Calling tessApi.init");
             boolean success = tessApi.init(dataPath, "fas");
-            log("[TESS-12] tessApi.init result: " + success);
             if (success) {
                 tessInitialized = true;
-                log("[TESS-13] Tesseract fully initialized");
             } else {
-                log("[TESS-13] Tesseract init returned false");
             }
         } catch (Exception e) {
-            log("[TESS-CATCH] Exception: " + e.getClass().getName() + ": " + e.getMessage());
         }
     }
 
     private void copyAssetDir(String assetDir, String targetDir) throws java.io.IOException {
         String[] files = getAssets().list(assetDir);
         if (files == null || files.length == 0) {
-            log("[TESS-COPY] No files found in " + assetDir);
             return;
         }
         for (String file : files) {
@@ -726,7 +673,6 @@ public class MainActivity extends Activity {
             }
             in.close();
             out.close();
-            log("[TESS-COPY] Copied " + file);
         }
     }
 
