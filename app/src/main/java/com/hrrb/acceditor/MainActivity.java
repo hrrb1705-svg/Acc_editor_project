@@ -539,7 +539,6 @@ public class MainActivity extends Activity {
         String[] items = {S.t(this, "انتخاب فایل", "Choose file"),
                 S.t(this, "دریافت صفحه وب", "Fetch web page"),
                 S.t(this, "زبان", "Language"),
-                S.t(this, "گفتار", "Speech"),
                 S.t(this, "راهنما", "Help")};
         new AlertDialog.Builder(this)
                 .setTitle(S.t(this, "منو", "Menu"))
@@ -547,8 +546,7 @@ public class MainActivity extends Activity {
                     if (w == 0) pickFile();
                     else if (w == 1) showUrlDialog();
                     else if (w == 2) showLanguage();
-                    else if (w == 3) showSpeechMode();
-                    else showHelp();
+                    else if (w == 3) showHelp();
                 })
                 .setNegativeButton(S.t(this, "بستن", "Close"), null)
                 .show();
@@ -646,8 +644,10 @@ public class MainActivity extends Activity {
             } else {
             }
             tessApi = new TessBaseAPI();
-            boolean success = tessApi.init(dataPath, "fas");
+            boolean success = tessApi.init(dataPath, "fas+eng");
             if (success) {
+                tessApi.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN);
+                tessApi.setVariable("preserve_interword_spaces", "1");
                 tessInitialized = true;
             } else {
             }
