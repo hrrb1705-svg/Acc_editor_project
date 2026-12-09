@@ -546,7 +546,7 @@ public class MainActivity extends Activity {
                     if (w == 0) pickFile();
                     else if (w == 1) showUrlDialog();
                     else if (w == 2) showLanguage();
-                    else if (w == 3) showHelp();
+                    else showHelp();
                 })
                 .setNegativeButton(S.t(this, "بستن", "Close"), null)
                 .show();
@@ -640,8 +640,13 @@ public class MainActivity extends Activity {
             File tessDataDir = new File(dataPath, "tessdata");
             if (!tessDataDir.exists()) {
                 tessDataDir.mkdirs();
-                copyAssetDir("tessdata", tessDataDir.getAbsolutePath());
-            } else {
+            }
+            String[] requiredModels = {"fas.traineddata", "eng.traineddata"};
+            for (String model : requiredModels) {
+                File modelFile = new File(tessDataDir, model);
+                if (!modelFile.exists() || modelFile.length() == 0) {
+                    copyAssetFile("tessdata/" + model, modelFile);
+                }
             }
             tessApi = new TessBaseAPI();
             boolean success = tessApi.init(dataPath, "fas+eng");
@@ -649,9 +654,20 @@ public class MainActivity extends Activity {
                 tessApi.setPageSegMode(TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN);
                 tessApi.setVariable("preserve_interword_spaces", "1");
                 tessInitialized = true;
-            } else {
             }
         } catch (Exception e) {
+        }
+    }
+
+    private void copyAssetFile(String assetPath, File outFile) throws java.io.IOException {
+        try (java.io.InputStream in = getAssets().open(assetPath);
+             java.io.FileOutputStream out = new java.io.FileOutputStream(outFile)) {
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+            out.flush();
         }
     }
 
@@ -663,16 +679,7 @@ public class MainActivity extends Activity {
         for (String file : files) {
             String assetPath = assetDir + "/" + file;
             String targetPath = targetDir + "/" + file;
-            java.io.InputStream in = getAssets().open(assetPath);
-            java.io.File outFile = new java.io.File(targetPath);
-            java.io.FileOutputStream out = new java.io.FileOutputStream(outFile);
-            byte[] buffer = new byte[1024];
-            int read;
-            while ((read = in.read(buffer)) != -1) {
-                out.write(buffer, 0, read);
-            }
-            in.close();
-            out.close();
+            copyAssetFile(assetPath, new File(targetPath));
         }
     }
 
