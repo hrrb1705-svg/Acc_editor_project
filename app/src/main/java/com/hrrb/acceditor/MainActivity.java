@@ -290,6 +290,18 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Clean common Persian OCR spacing and punctuation errors without changing line indentation. */
+    private static String postProcessOcrText(String text) {
+        if (text == null) {
+            return null;
+        }
+        text = text.replaceAll("(?<=[0-9\\u06F0-\\u06F9])(?=[\\u0600-\\u06FF])", " ");
+        text = text.replaceAll("(?<=[\\u0600-\\u06FF])(?=[0-9\\u06F0-\\u06F9])", " ");
+        text = text.replaceAll("([\\u0600-\\u06FF0-9])»([\\u0600-\\u06FF0-9])", "$1، $2");
+        text = text.replace('»', '،').replace('«', '،');
+        return text;
+    }
+
     private void extractTextFromImage(byte[] data) {
         new Thread(() -> {
             try {
@@ -311,14 +323,14 @@ public class MainActivity extends Activity {
 
                 tessApi.setImage(bitmap);
                 
-                String text = tessApi.getUTF8Text();
+                String text = postProcessOcrText(tessApi.getUTF8Text());
                 tessApi.clear();
                 bitmap.recycle();
 
                 if (text == null || text.trim().isEmpty()) {
                     runOnUiThread(() -> toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image")));
                 } else {
-                    runOnUiThread(() -> handleExtractedText(text.trim()));
+                    runOnUiThread(() -> handleExtractedText(text));
                 }
             } catch (Exception e) {
                 String errMsg = S.t(this, "خطا در خواندن متن از تصویر:\n", "Error reading text from image:\n") + e.toString();
