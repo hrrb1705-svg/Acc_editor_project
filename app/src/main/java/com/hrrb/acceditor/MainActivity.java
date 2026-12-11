@@ -170,7 +170,7 @@ public class MainActivity extends Activity {
         // Initialize PDFBox
         com.tom_roush.pdfbox.android.PDFBoxResourceLoader.init(getApplicationContext());
 
-        initTts();
+        // Android TTS is intentionally bypassed during accessibility testing.
         
         handleViewIntent(getIntent());
     }
@@ -865,7 +865,7 @@ public class MainActivity extends Activity {
     }
 
     private void readAloud(String text) {
-        if (!speakTts(text)) announce(text);
+        announce(text);
     }
 
     private void showReadMode() {
@@ -1148,9 +1148,7 @@ public class MainActivity extends Activity {
         if (pendingAnnounce != null) {
             handler.removeCallbacks(pendingAnnounce);
         }
-        pendingAnnounce = () -> {
-            if (!speakTts(text)) editor.announceForAccessibility(text);
-        };
+        pendingAnnounce = () -> editor.announceForAccessibility(text);
         handler.postDelayed(pendingAnnounce, 150);
     }
 
@@ -1217,11 +1215,14 @@ public class MainActivity extends Activity {
     }
 
     private void setAutoRepeat(Button button, Runnable action) {
+        button.setOnClickListener(v -> action.run());
         button.setOnTouchListener(new View.OnTouchListener() {
             private boolean held;
+            private boolean repeated;
             private final Runnable repeat = new Runnable() {
                 @Override public void run() {
                     if (!held || !button.isEnabled()) return;
+                    repeated = true;
                     action.run();
                     handler.postDelayed(this, 120);
                 }
@@ -1230,18 +1231,21 @@ public class MainActivity extends Activity {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         held = true;
+                        repeated = false;
                         view.setPressed(true);
                         handler.removeCallbacks(repeat);
-                        action.run();
                         handler.postDelayed(repeat, 400);
                         return true;
                     case MotionEvent.ACTION_UP:
+                        held = false;
+                        handler.removeCallbacks(repeat);
+                        view.setPressed(false);
+                        if (!repeated) view.performClick();
+                        return true;
                     case MotionEvent.ACTION_CANCEL:
                         held = false;
                         handler.removeCallbacks(repeat);
                         view.setPressed(false);
-                        return true;
-                    case MotionEvent.ACTION_MOVE:
                         return true;
                     default:
                         return true;
@@ -1250,7 +1254,6 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** While the text area is empty only Paste is active. */
     private void updateButtons() {
         boolean has = editor.length() > 0;
         Button[] others = {btnCut, btnCopy, btnSelectAll, btnHome, btnUp, btnDown, btnEnd,

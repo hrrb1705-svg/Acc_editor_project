@@ -72,13 +72,14 @@
         
 
 <Button
-            android:id="@+id/btnSelToggle"
+            android:id="@+id/btnReadMode"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:minWidth="0dp"
             android:minHeight="56dp"
-            android:padding="2dp"
+            android:paddingLeft="2dp"
+            android:paddingRight="2dp"
             android:textAllCaps="false"
             android:textSize="14sp" />
 
@@ -165,14 +166,13 @@
             android:textAllCaps="false"
             android:textSize="14sp" />
 <Button
-            android:id="@+id/btnReadMode"
+            android:id="@+id/btnSelToggle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:minWidth="0dp"
             android:minHeight="56dp"
-            android:paddingLeft="2dp"
-            android:paddingRight="2dp"
+            android:padding="2dp"
             android:textAllCaps="false"
             android:textSize="14sp" />
         
