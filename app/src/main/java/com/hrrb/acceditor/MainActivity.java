@@ -12,6 +12,7 @@ import android.text.Editable;
 import android.text.TextWatcher;
 import android.text.Layout;
 import android.view.View;
+import android.view.MotionEvent;
 import android.app.AlertDialog;
 import android.content.ContentValues;
 import android.content.pm.PackageManager;
@@ -57,6 +58,7 @@ public class MainActivity extends Activity {
     private Button btnDown;
     private Button btnEnd;
     private Button btnSelToggle;
+    private Button btnDelete;
     private Button btnPrevWord;
     private Button btnPrevChar;
     private Button btnNextChar;
@@ -109,6 +111,7 @@ public class MainActivity extends Activity {
         btnDown = findViewById(R.id.btnDown);
         btnEnd = findViewById(R.id.btnEnd);
         btnSelToggle = findViewById(R.id.btnSelToggle);
+        btnDelete = findViewById(R.id.btnDelete);
         btnPrevWord = findViewById(R.id.btnPrevWord);
         btnPrevChar = findViewById(R.id.btnPrevChar);
         btnNextChar = findViewById(R.id.btnNextChar);
@@ -139,10 +142,11 @@ public class MainActivity extends Activity {
         btnDown.setOnClickListener(v -> moveLine(1));
 
         btnSelToggle.setOnClickListener(v -> toggleSelection());
-        btnPrevWord.setOnClickListener(v -> moveTo(prevWordPos(cursor()), false, KIND_WORD));
-        btnPrevChar.setOnClickListener(v -> moveTo(prevCharPos(cursor()), false, KIND_CHAR));
-        btnNextChar.setOnClickListener(v -> moveTo(nextCharPos(cursor()), true, KIND_CHAR));
-        btnNextWord.setOnClickListener(v -> moveTo(nextWordPos(cursor()), true, KIND_WORD));
+        setAutoRepeat(btnDelete, this::deleteForward);
+        setAutoRepeat(btnPrevWord, () -> moveTo(prevWordPos(cursor()), false, KIND_WORD));
+        setAutoRepeat(btnPrevChar, () -> moveTo(prevCharPos(cursor()), false, KIND_CHAR));
+        setAutoRepeat(btnNextChar, () -> moveTo(nextCharPos(cursor()), true, KIND_CHAR));
+        setAutoRepeat(btnNextWord, () -> moveTo(nextWordPos(cursor()), true, KIND_WORD));
 
         editor.addTextChangedListener(new TextWatcher() {
             @Override
@@ -578,21 +582,6 @@ public class MainActivity extends Activity {
                 .show();
     }
 
-    private void showSpeechMode() {
-        String[] names = {S.t(this, "ترکیبی (گفتار اندروید در ویرایش)", "Combined (Android speech in the editor)"),
-                S.t(this, "فقط تاک بک", "TalkBack only")};
-        new AlertDialog.Builder(this)
-                .setTitle(S.t(this, "گفتار", "Speech"))
-                .setSingleChoiceItems(names, combo() ? 0 : 1, (d, w) -> {
-                    S.prefs(this).edit().putString("speech", w == 0 ? "combo" : "talkback").apply();
-                    d.dismiss();
-                    announce(w == 0 ? S.t(this, "حالت ترکیبی", "Combined mode")
-                            : S.t(this, "فقط تاک بک", "TalkBack only"));
-                })
-                .setNegativeButton(S.t(this, "بستن", "Close"), null)
-                .show();
-    }
-
     private String loadHelp() {
         String file = S.fa(this) ? "help_fa.txt" : "help_en.txt";
         try (java.io.BufferedReader r = new java.io.BufferedReader(
@@ -625,10 +614,6 @@ public class MainActivity extends Activity {
     private boolean ttsReady;
     private TessBaseAPI tessApi;
     private boolean tessInitialized = false;
-
-    private boolean combo() {
-        return "combo".equals(S.prefs(this).getString("speech", "combo"));
-    }
 
     private void initTts() {
         tts = new android.speech.tts.TextToSpeech(this, status ->
@@ -880,8 +865,7 @@ public class MainActivity extends Activity {
     }
 
     private void readAloud(String text) {
-        if (combo() && speakTts(text)) return;
-        announce(text);
+        if (!speakTts(text)) announce(text);
     }
 
     private void showReadMode() {
@@ -1078,6 +1062,7 @@ public class MainActivity extends Activity {
         btnUp.setText(S.t(this, "یک خط بالا", "Line up"));
         btnDown.setText(S.t(this, "یک خط پایین", "Line down"));
         btnEnd.setText(S.t(this, "انتهای متن", "End of text"));
+        btnDelete.setText(S.t(this, "حذف بعدی", "Delete forward"));
 
         btnPrevWord.setText(S.t(this, "کلمه قبلی", "Previous word"));
         btnPrevChar.setText(S.t(this, "حرف قبلی", "Previous character"));
@@ -1164,8 +1149,7 @@ public class MainActivity extends Activity {
             handler.removeCallbacks(pendingAnnounce);
         }
         pendingAnnounce = () -> {
-            if (combo() && speakTts(text)) return;
-            editor.announceForAccessibility(text);
+            if (!speakTts(text)) editor.announceForAccessibility(text);
         };
         handler.postDelayed(pendingAnnounce, 150);
     }
@@ -1215,11 +1199,62 @@ public class MainActivity extends Activity {
         return String.valueOf(c);
     }
 
+    private void deleteForward() {
+        int start = editor.getSelectionStart();
+        int end = editor.getSelectionEnd();
+        int lo = Math.min(start, end);
+        int hi = Math.max(start, end);
+        Editable text = editor.getText();
+        if (lo != hi) {
+            text.delete(lo, hi);
+            editor.setSelection(lo);
+        } else if (hi < text.length()) {
+            int next = hi + Character.charCount(Character.codePointAt(text, hi));
+            text.delete(hi, next);
+            editor.setSelection(hi);
+        }
+        updateLabel();
+    }
+
+    private void setAutoRepeat(Button button, Runnable action) {
+        button.setOnTouchListener(new View.OnTouchListener() {
+            private boolean held;
+            private final Runnable repeat = new Runnable() {
+                @Override public void run() {
+                    if (!held || !button.isEnabled()) return;
+                    action.run();
+                    handler.postDelayed(this, 120);
+                }
+            };
+            @Override public boolean onTouch(View view, MotionEvent event) {
+                switch (event.getActionMasked()) {
+                    case MotionEvent.ACTION_DOWN:
+                        held = true;
+                        view.setPressed(true);
+                        handler.removeCallbacks(repeat);
+                        action.run();
+                        handler.postDelayed(repeat, 400);
+                        return true;
+                    case MotionEvent.ACTION_UP:
+                    case MotionEvent.ACTION_CANCEL:
+                        held = false;
+                        handler.removeCallbacks(repeat);
+                        view.setPressed(false);
+                        return true;
+                    case MotionEvent.ACTION_MOVE:
+                        return true;
+                    default:
+                        return true;
+                }
+            }
+        });
+    }
+
     /** While the text area is empty only Paste is active. */
     private void updateButtons() {
         boolean has = editor.length() > 0;
         Button[] others = {btnCut, btnCopy, btnSelectAll, btnHome, btnUp, btnDown, btnEnd,
-                btnSelToggle, btnPrevWord, btnPrevChar, btnNextChar, btnNextWord};
+                btnDelete, btnSelToggle, btnPrevWord, btnPrevChar, btnNextChar, btnNextWord};
         for (Button b : others) {
             b.setEnabled(has);
         }
