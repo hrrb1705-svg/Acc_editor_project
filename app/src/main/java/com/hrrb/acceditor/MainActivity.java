@@ -47,7 +47,6 @@ public class MainActivity extends Activity {
     private CursorEditText editor;
     private Button btnMenu;
     private Button btnReadMode;
-    private Button btnTranslate;
     private View navRow;
     private Button btnSave;
     private Button btnCut;
@@ -101,7 +100,6 @@ public class MainActivity extends Activity {
         editor = findViewById(R.id.editor);
         btnMenu = findViewById(R.id.btnMenu);
         btnReadMode = findViewById(R.id.btnReadMode);
-        btnTranslate = findViewById(R.id.btnTranslate);
         navRow = findViewById(R.id.navRow);
         btnSave = findViewById(R.id.btnSave);
         btnCut = findViewById(R.id.btnCut);
@@ -130,7 +128,6 @@ public class MainActivity extends Activity {
 
         btnMenu.setOnClickListener(v -> showMenu());
         btnReadMode.setOnClickListener(v -> showReadMode());
-        btnTranslate.setOnClickListener(v -> showTranslateDialog());
 
         btnSave.setOnClickListener(v -> askSaveName());
 
@@ -558,40 +555,17 @@ public class MainActivity extends Activity {
         String[] items = {S.t(this, "انتخاب فایل", "Choose file"),
                 S.t(this, "دریافت صفحه وب", "Fetch web page"),
                 S.t(this, "زبان", "Language"),
-                S.t(this, "راهنما", "Help"), "اطلاعات هوش مصنوعی"};
+                S.t(this, "راهنما", "Help")};
         new AlertDialog.Builder(this)
                 .setTitle(S.t(this, "منو", "Menu"))
                 .setItems(items, (d, w) -> {
                     if (w == 0) pickFile();
                     else if (w == 1) showUrlDialog();
                     else if (w == 2) showLanguage();
-                    else if (w == 3) showHelp();
-                    else showAiSettings();
+                    else showHelp();
                 })
                 .setNegativeButton(S.t(this, "بستن", "Close"), null)
                 .show();
-    }
-
-    private boolean aiActive() { return S.prefs(this).getBoolean(S.KEY_AI_ENABLED, false); }
-    private String pref(String k, String def) { return S.prefs(this).getString(k, def); }
-    private void showAiSettings() {
-        android.widget.LinearLayout box = new android.widget.LinearLayout(this); box.setOrientation(1); box.setPadding(24,8,24,8);
-        EditText base = new EditText(this); base.setSingleLine(true); base.setHint("Base URL"); base.setText(pref(S.KEY_AI_BASE_URL,S.DEFAULT_AI_BASE_URL)); box.addView(base);
-        EditText model = new EditText(this); model.setSingleLine(true); model.setHint("Model"); model.setText(pref(S.KEY_AI_MODEL,S.DEFAULT_AI_MODEL)); box.addView(model);
-        EditText key = new EditText(this); key.setSingleLine(true); key.setHint("API Key"); key.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD); key.setText(pref(S.KEY_AI_API_KEY,"")); box.addView(key);
-        android.widget.CheckBox active = new android.widget.CheckBox(this); active.setText("AI Active"); active.setChecked(aiActive()); box.addView(active);
-        Button test = new Button(this); test.setText("امتحان کلید API"); box.addView(test);
-        test.setOnClickListener(v -> new Thread(() -> { try { String r=aiRequest(base.getText().toString(),model.getText().toString(),key.getText().toString(),"Reply OK"); runOnUiThread(() -> rawDialog("نتیجه",r)); } catch(Exception e) { runOnUiThread(() -> rawDialog("خطا",e.toString())); } }).start());
-        new AlertDialog.Builder(this).setTitle("اطلاعات هوش مصنوعی").setView(box).setPositiveButton("ذخیره",(d,w)-> S.prefs(this).edit().putString(S.KEY_AI_BASE_URL,base.getText().toString().trim()).putString(S.KEY_AI_MODEL,model.getText().toString().trim()).putString(S.KEY_AI_API_KEY,key.getText().toString()).putBoolean(S.KEY_AI_ENABLED,active.isChecked()).apply()).setNegativeButton("بستن",null).show();
-    }
-    private void rawDialog(String title,String msg) { new AlertDialog.Builder(this).setTitle(title).setMessage(msg).setPositiveButton("باشه",null).show(); }
-    private String aiRequest(String base,String model,String key,String prompt) throws Exception {
-        java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(base.replaceAll("/+$","")+"/chat/completions").openConnection(); c.setRequestMethod("POST"); c.setConnectTimeout(20000); c.setReadTimeout(60000); c.setDoOutput(true); c.setRequestProperty("Content-Type","application/json"); if(!key.isEmpty()) c.setRequestProperty("Authorization","Bearer "+key);
-        org.json.JSONObject body=new org.json.JSONObject(); body.put("model",model); org.json.JSONArray msgs=new org.json.JSONArray(); org.json.JSONObject m=new org.json.JSONObject(); m.put("role","user"); m.put("content",prompt); msgs.put(m); body.put("messages",msgs); try(OutputStream os=c.getOutputStream()){os.write(body.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));} int code=c.getResponseCode(); InputStream is=code>=400?c.getErrorStream():c.getInputStream(); ByteArrayOutputStream out=new ByteArrayOutputStream(); byte[] buf=new byte[4096]; int n; while((n=is.read(buf))!=-1)out.write(buf,0,n); String raw=out.toString("UTF-8"); if(code>=400)throw new Exception("HTTP "+code+"\n"+raw); return new org.json.JSONObject(raw).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content");
-    }
-    private void showTranslateDialog() {
-        android.widget.LinearLayout box=new android.widget.LinearLayout(this); box.setOrientation(1); String[] langs={"فارسی","انگلیسی"}; android.widget.Spinner from=new android.widget.Spinner(this),to=new android.widget.Spinner(this); android.widget.ArrayAdapter<String> a=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,langs); a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); from.setAdapter(a); to.setAdapter(a); to.setSelection(1); box.addView(from); box.addView(to);
-        new AlertDialog.Builder(this).setTitle("ترجمه").setView(box).setPositiveButton("ترجمه",(d,w)->{ String text=editor.getText().toString(); String src=from.getSelectedItemPosition()==0?"Persian":"English", dst=to.getSelectedItemPosition()==0?"Persian":"English"; if(aiActive()) new Thread(()->{try{String out=aiRequest(pref(S.KEY_AI_BASE_URL,S.DEFAULT_AI_BASE_URL),pref(S.KEY_AI_MODEL,S.DEFAULT_AI_MODEL),pref(S.KEY_AI_API_KEY,""),"Translate from "+src+" to "+dst+". Return only the translation:\n"+text); runOnUiThread(()->{editor.setText(out);editor.setSelection(0);});}catch(Exception e){runOnUiThread(()->rawDialog("خطا",e.toString()));}}).start(); else { try { String u="https://translate.google.com/?sl="+(src.equals("Persian")?"fa":"en")+"&tl="+(dst.equals("Persian")?"fa":"en")+"&text="+java.net.URLEncoder.encode(text,"UTF-8"); startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u))); }catch(Exception e){toast(e.toString());} } }).setNegativeButton("انصراف",null).show();
     }
 
     private void showLanguage() {
@@ -1062,7 +1036,7 @@ public class MainActivity extends Activity {
                 .setTitle(S.t(this, "خواندن", "Read"))
                 .setView(sv)
                 .setPositiveButton(S.t(this, "بستن", "Close"), (d, w) -> {
-                    
+                    if (tts != null) tts.stop();
                 })
                 .show();
     }

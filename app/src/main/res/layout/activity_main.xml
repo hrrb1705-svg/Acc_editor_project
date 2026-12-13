@@ -69,22 +69,6 @@
         android:gravity="center"
         android:padding="4dp">
 
-        
-
-<Button
-            android:id="@+id/btnSelToggle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:minWidth="0dp"
-            android:minHeight="56dp"
-            android:paddingLeft="2dp"
-            android:paddingRight="2dp"
-            android:textAllCaps="false"
-            android:textSize="14sp" />
-
-        <Button android:id="@+id/btnReadMode" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minWidth="0dp" android:minHeight="56dp" android:textAllCaps="false" android:textSize="14sp" />
-        <Button android:id="@+id/btnTranslate" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:minWidth="0dp" android:minHeight="56dp" android:text="ترجمه" android:textAllCaps="false" android:textSize="14sp" />
         <TextView
             android:id="@+id/lblPrevChar"
             android:layout_width="0dp"
@@ -167,17 +151,29 @@
             android:paddingRight="2dp"
             android:textAllCaps="false"
             android:textSize="14sp" />
-<Button
+        <Button
             android:id="@+id/btnSelToggle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:minWidth="0dp"
             android:minHeight="56dp"
-            android:padding="2dp"
+            android:paddingLeft="2dp"
+            android:paddingRight="2dp"
             android:textAllCaps="false"
             android:textSize="14sp" />
-        
+
+        <Button
+            android:id="@+id/btnReadMode"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:minHeight="56dp"
+            android:paddingLeft="2dp"
+            android:paddingRight="2dp"
+            android:textAllCaps="false"
+            android:textSize="14sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -240,15 +236,6 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnDelete"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:minHeight="56dp"
-            android:padding="2dp"
-            android:textAllCaps="false"
-            android:textSize="14sp" />
 
         <Button
             android:id="@+id/btnPrevWord"
