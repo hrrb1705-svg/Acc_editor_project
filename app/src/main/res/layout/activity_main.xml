@@ -274,6 +274,18 @@
             android:textSize="14sp" />
 
         <Button
+            android:id="@+id/btnDelete"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:minWidth="0dp"
+            android:minHeight="56dp"
+            android:paddingLeft="2dp"
+            android:paddingRight="2dp"
+            android:textAllCaps="false"
+            android:textSize="14sp" />
+
+        <Button
             android:id="@+id/btnNextWord"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
