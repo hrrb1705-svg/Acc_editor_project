@@ -620,12 +620,18 @@ public class MainActivity extends Activity {
         android.widget.CheckBox active = new android.widget.CheckBox(this); active.setText("AI Active"); active.setChecked(aiActive()); box.addView(active);
         Button test = new Button(this); test.setText("امتحان کلید API"); box.addView(test);
         test.setOnClickListener(v -> {
-            String b=base.getText().toString().trim(), m=model.getText().toString().trim(), k=key.getText().toString();
+            String b=base.getText().toString().trim(), m=model.getText().toString().trim(), mt=modelTranslate.getText().toString().trim(), k=key.getText().toString();
             test.setEnabled(false);
             new Thread(() -> {
                 StringBuilder report=new StringBuilder();
-                try { String r=aiRequest(b,m,k,"ping"); report.append("API key validation: SUCCESS\nModel availability: SUCCESS\n\nRaw response:\n").append(r); }
-                catch(Exception e) { report.append("API key validation / model availability: FAILED\n\nRaw response / error:\n").append(e.toString()); }
+                // Test primary model
+                try { String r=aiRequest(b,m,k,"ping"); report.append("Primary Model (").append(m).append("):\nAPI key validation: SUCCESS\nModel availability: SUCCESS\n\nRaw response:\n").append(r).append("\n\n"); }
+                catch(Exception e) { report.append("Primary Model (").append(m).append("):\nAPI key validation / model availability: FAILED\n\nRaw response / error:\n").append(e.toString()).append("\n\n"); }
+                // Test translation model if provided
+                if(!mt.trim().isEmpty()) {
+                    try { String r=aiRequest(b,mt,k,"ping"); report.append("Translation Model (").append(mt).append("):\nAPI key validation: SUCCESS\nModel availability: SUCCESS\n\nRaw response:\n").append(r); }
+                    catch(Exception e) { report.append("Translation Model (").append(mt).append("):\nAPI key validation / model availability: FAILED\n\nRaw response / error:\n").append(e.toString()); }
+                }
                 String result=report.toString(); runOnUiThread(() -> { test.setEnabled(true); rawDialog("نتیجهٔ آزمون کلید و مدل",result); });
             }).start();
         });
@@ -1192,10 +1198,19 @@ public class MainActivity extends Activity {
     }
 
     private void handleViewIntent(Intent intent) {
-        if (intent == null || !Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData() == null) {
-            return;
+        if (intent == null) return;
+        String action = intent.getAction();
+        if (Intent.ACTION_VIEW.equals(action) && intent.getData() != null) {
+            readFile(intent.getData());
+        } else if (Intent.ACTION_SEND.equals(action)) {
+            if (intent.hasExtra(Intent.EXTRA_STREAM)) {
+                Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+                if (uri != null) readFile(uri);
+            } else if (intent.hasExtra(Intent.EXTRA_TEXT)) {
+                String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+                if (text != null) editor.setText(text);
+            }
         }
-        readFile(intent.getData());
     }
 
     @Override
