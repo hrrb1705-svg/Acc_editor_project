@@ -11,6 +11,7 @@ final class S {
     static final String DEFAULT_AI_BASE_URL = "https://api.openai.com/v1";
     static final String KEY_AI_MODEL = "ai_model";
     static final String DEFAULT_AI_MODEL = "gpt-4o-mini";
+    static final String KEY_AI_MODEL_TRANSLATE = "ai_model_translate";
     static final String KEY_AI_API_KEY = "ai_api_key";
     static final String KEY_AI_ENABLED = "ai_enabled";
 
