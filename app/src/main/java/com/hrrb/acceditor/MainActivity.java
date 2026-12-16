@@ -71,6 +71,7 @@ public class MainActivity extends Activity {
     private static final int KIND_CHAR = 0;
     private static final int KIND_WORD = 1;
     private static final int KIND_OTHER = 2;
+    private static final int KIND_LINE = 3;
 
     private boolean selecting = false;
     private int anchor = 0;
@@ -1511,7 +1512,7 @@ public class MainActivity extends Activity {
             float x = layout.getPrimaryHorizontal(p);
             newPos = layout.getOffsetForHorizontal(target, x);
         }
-        moveTo(newPos, delta > 0, KIND_OTHER);
+        moveTo(newPos, delta > 0, KIND_LINE);
     }
 
     /** Moves the cursor without letting the EditText speak its own selection event. */
@@ -1547,7 +1548,13 @@ public class MainActivity extends Activity {
             return;
         }
         if (!selecting) {
-            announce(kind == KIND_WORD ? wordText(pos) : charText(pos));
+            if (kind == KIND_LINE) {
+                announce(lineTextAt(pos));
+            } else if (kind == KIND_WORD) {
+                announce(wordText(pos));
+            } else {
+                announce(charText(pos));
+            }
             return;
         }
         int a = Math.min(old, pos);
@@ -1621,18 +1628,29 @@ public class MainActivity extends Activity {
         }
         Editable ed = editor.getText();
         String text = ed.subSequence(s, e).toString();
-        clipboard().setPrimaryClip(ClipData.newPlainText("text", text));
-        editor.setSuppressSelectionEvents(true);
-        try {
-            ed.delete(s, e);
-        } finally {
-            editor.setSuppressSelectionEvents(false);
-        }
-        setSel(Math.min(s, editor.length()), Math.min(s, editor.length()));
-        refreshEditorNode();
-        endSelectionMode();
-        updateLabel();
-        announce(S.t(this, "برش انجام شد", "Cut"));
+        
+        // Show confirmation dialog before cutting
+        new AlertDialog.Builder(this)
+                .setTitle(S.t(this, "تایید برش", "Confirm Cut"))
+                .setMessage(S.t(this, "آیا می‌خواهید این متن را برش دهید؟\n" + text, "Do you want to cut this text?\n" + text))
+                .setPositiveButton(S.t(this, "بله، برش بده", "Yes, Cut"), (d, w) -> {
+                    clipboard().setPrimaryClip(ClipData.newPlainText("text", text));
+                    editor.setSuppressSelectionEvents(true);
+                    try {
+                        ed.delete(s, e);
+                    } finally {
+                        editor.setSuppressSelectionEvents(false);
+                    }
+                    setSel(Math.min(s, editor.length()), Math.min(s, editor.length()));
+                    refreshEditorNode();
+                    endSelectionMode();
+                    updateLabel();
+                    announce(S.t(this, "برش انجام شد", "Cut"));
+                })
+                .setNegativeButton(S.t(this, "انصراف", "Cancel"), (d, w) -> {
+                    announce(S.t(this, "برش لغو شد", "Cut cancelled"));
+                })
+                .show();
     }
 
     private void doPaste() {
