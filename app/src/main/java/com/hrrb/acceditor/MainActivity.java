@@ -229,15 +229,16 @@ public class MainActivity extends Activity {
             
             if (mimeType != null && mimeType.contains("pdf")) {
                 if (aiActive()) {
+                    android.app.ProgressDialog pd = android.app.ProgressDialog.show(this, S.t(this, "در حال تبدیل", "Converting"), S.t(this, "لطفا صبر کنید...", "Please wait..."), true, false);
                     new Thread(() -> {
                         try {
                             String extracted = extractTextFromPdf(b);
                             if (extracted == null || extracted.trim().isEmpty()) extracted = "[No embedded text found; this PDF may be scanned.]";
                             String result = aiRequest(pref(S.KEY_AI_BASE_URL, S.DEFAULT_AI_BASE_URL), pref(S.KEY_AI_MODEL, S.DEFAULT_AI_MODEL), pref(S.KEY_AI_API_KEY, ""), "Cleanly transcribe and preserve all text from this PDF. Return only the transcription:\n" + extracted);
-                            runOnUiThread(() -> handleExtractedText(result));
+                            runOnUiThread(() -> { pd.dismiss(); handleExtractedText(result); });
                         } catch (Exception e) {
                             String local = extractTextFromPdf(b);
-                            runOnUiThread(() -> { if (local != null && !local.trim().isEmpty()) handleExtractedText(local); else rawDialog("AI PDF error", e.toString()); });
+                            runOnUiThread(() -> { pd.dismiss(); if (local != null && !local.trim().isEmpty()) handleExtractedText(local); else rawDialog("AI PDF error", e.toString()); });
                         }
                     }).start();
                 } else handleExtractedText(extractTextFromPdf(b));
@@ -320,6 +321,7 @@ public class MainActivity extends Activity {
     }
 
     private void extractImageWithAi(byte[] data) {
+        android.app.ProgressDialog pd = android.app.ProgressDialog.show(this, S.t(this, "در حال تبدیل", "Converting"), S.t(this, "لطفا صبر کنید...", "Please wait..."), true, false);
         new Thread(() -> {
             try {
                 Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
@@ -329,9 +331,9 @@ public class MainActivity extends Activity {
                 bitmap.recycle();
                 String base64 = android.util.Base64.encodeToString(encoded.toByteArray(), android.util.Base64.NO_WRAP);
                 String result = aiVisionRequest(pref(S.KEY_AI_BASE_URL, S.DEFAULT_AI_BASE_URL), pref(S.KEY_AI_MODEL, S.DEFAULT_AI_MODEL), pref(S.KEY_AI_API_KEY, ""), base64);
-                runOnUiThread(() -> handleExtractedText(result));
+                runOnUiThread(() -> { pd.dismiss(); handleExtractedText(result); });
             } catch (Exception e) {
-                extractTextFromImage(data);
+                runOnUiThread(() -> { pd.dismiss(); extractTextFromImage(data); });
             }
         }).start();
     }
@@ -348,11 +350,12 @@ public class MainActivity extends Activity {
     }
 
     private void extractTextFromImage(byte[] data) {
+        android.app.ProgressDialog pd = android.app.ProgressDialog.show(this, S.t(this, "در حال تبدیل", "Converting"), S.t(this, "لطفا صبر کنید...", "Please wait..."), true, false);
         new Thread(() -> {
             try {
                 Bitmap bitmap = BitmapFactory.decodeByteArray(data, 0, data.length);
                 if (bitmap == null) {
-                    runOnUiThread(() -> toast(S.t(this, "تصویر نامعتبر است", "Invalid image")));
+                    runOnUiThread(() -> { pd.dismiss(); toast(S.t(this, "تصویر نامعتبر است", "Invalid image")); });
                     return;
                 }
 
@@ -361,7 +364,7 @@ public class MainActivity extends Activity {
                 }
 
                 if (tessApi == null || !tessInitialized) {
-                    runOnUiThread(() -> toast(S.t(this, "OCR راه‌اندازی نشد", "OCR initialization failed")));
+                    runOnUiThread(() -> { pd.dismiss(); toast(S.t(this, "OCR راه‌اندازی نشد", "OCR initialization failed")); });
                     bitmap.recycle();
                     return;
                 }
@@ -373,13 +376,14 @@ public class MainActivity extends Activity {
                 bitmap.recycle();
 
                 if (text == null || text.trim().isEmpty()) {
-                    runOnUiThread(() -> toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image")));
+                    runOnUiThread(() -> { pd.dismiss(); toast(S.t(this, "متنی در تصویر یافت نشد", "No text found in image")); });
                 } else {
-                    runOnUiThread(() -> handleExtractedText(text));
+                    runOnUiThread(() -> { pd.dismiss(); handleExtractedText(text); });
                 }
             } catch (Exception e) {
                 String errMsg = S.t(this, "خطا در خواندن متن از تصویر:\n", "Error reading text from image:\n") + e.toString();
                 runOnUiThread(() -> {
+                    pd.dismiss();
                     new android.app.AlertDialog.Builder(this)
                             .setTitle(S.t(this, "خطا", "Error"))
                             .setMessage(errMsg)
@@ -649,7 +653,7 @@ public class MainActivity extends Activity {
         android.widget.Spinner from=new android.widget.Spinner(this); android.widget.ArrayAdapter<String> a=new android.widget.ArrayAdapter<>(this,android.R.layout.simple_spinner_item,langs); a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item); from.setAdapter(a); box.addView(from);
         TextView lblTo=new TextView(this); lblTo.setText(S.t(this,"به:","To:")); box.addView(lblTo);
         android.widget.Spinner to=new android.widget.Spinner(this); to.setAdapter(a); to.setSelection(1); box.addView(to);
-        new AlertDialog.Builder(this).setTitle("ترجمه").setView(box).setPositiveButton("ترجمه",(d,w)->{ String text=editor.getText().toString(); String src=from.getSelectedItemPosition()==0?"Persian":"English", dst=to.getSelectedItemPosition()==0?"Persian":"English"; if(aiActive()) { String translateModel=pref(S.KEY_AI_MODEL_TRANSLATE,""); if(translateModel.trim().isEmpty()) translateModel=pref(S.KEY_AI_MODEL,S.DEFAULT_AI_MODEL); final String finalModel=translateModel; new Thread(()->{try{String out=aiRequest(pref(S.KEY_AI_BASE_URL,S.DEFAULT_AI_BASE_URL),finalModel,pref(S.KEY_AI_API_KEY,""),"Translate from "+src+" to "+dst+". Return only the translation:\n"+text); runOnUiThread(()->{editor.setText(out);editor.setSelection(0);});}catch(Exception e){runOnUiThread(()->rawDialog("خطا",e.toString()));}}).start(); } else { try { String u="https://translate.google.com/?sl="+(src.equals("Persian")?"fa":"en")+"&tl="+(dst.equals("Persian")?"fa":"en")+"&text="+java.net.URLEncoder.encode(text,"UTF-8"); startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u))); }catch(Exception e){toast(e.toString());} } }).setNegativeButton("انصراف",null).show();
+        new AlertDialog.Builder(this).setTitle("ترجمه").setView(box).setPositiveButton("ترجمه",(d,w)->{ String text=editor.getText().toString(); String src=from.getSelectedItemPosition()==0?"Persian":"English", dst=to.getSelectedItemPosition()==0?"Persian":"English"; if(aiActive()) { String translateModel=pref(S.KEY_AI_MODEL_TRANSLATE,S.DEFAULT_AI_MODEL_TRANSLATE); if(translateModel.trim().isEmpty()) translateModel=S.DEFAULT_AI_MODEL_TRANSLATE; final String finalModel=translateModel; new Thread(()->{try{String out=aiRequest(pref(S.KEY_AI_BASE_URL,S.DEFAULT_AI_BASE_URL),finalModel,pref(S.KEY_AI_API_KEY,""),"Translate from "+src+" to "+dst+". Return only the translation:\n"+text); runOnUiThread(()->{editor.setText(out);editor.setSelection(0);});}catch(Exception e){runOnUiThread(()->rawDialog("خطا",e.toString()));}}).start(); } else { try { String u="https://translate.google.com/?sl="+(src.equals("Persian")?"fa":"en")+"&tl="+(dst.equals("Persian")?"fa":"en")+"&text="+java.net.URLEncoder.encode(text,"UTF-8"); startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u))); }catch(Exception e){toast(e.toString());} } }).setNegativeButton("انصراف",null).show();
     }
 
     private void showLanguage() {
